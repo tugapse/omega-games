@@ -8,11 +8,10 @@ import {
   DependencyManager, DirectionalLight, Engine, PointLight, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
   LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
   RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
-  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave,
+  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave, CaveDraft, CaveDraftSpace, addCaveNode, caveToDraft, draftToCave, emptyCaveDraft, linkCaveDraft, caveNodeWorld, removeCaveNode, caveRoofOpens, setCaveNodeKind,
   ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
-import { addNode, caveToDraft, CaveDraft, DraftSpace, draftToCave, emptyDraft, linkTo, nodeWorld, removeNode, roofOpens, setKind } from './cave-editor';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -342,7 +341,7 @@ let stampShape: StampShape = 'hill';
 /** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
 let caveMode: 'create' | 'edit' | 'tunnel' | 'pit' | 'fill' = 'create';
 /** The cave being drawn in the editor (Criar, Editar), dug on Aplicar. */
-let caveDraft: CaveDraft = emptyDraft(0.7);
+let caveDraft: CaveDraft = emptyCaveDraft(0.7);
 /** The draft node being dragged, if any. */
 let nodeDrag: number | null = null;
 /** How deep a pit goes (m). */
@@ -446,7 +445,7 @@ function showCaveOptions(): void {
 
 // ---- The cave editor ----
 /** The draft's space: the ground (through holes), and world ↔ terrain. */
-const caveSpace: DraftSpace = {
+const caveSpace: CaveDraftSpace = {
   ground: (x, z) => terrain.heightAt(x, z, true) ?? 0,
   toLocal: (x, y, z) => { const l = terrain.toLocal(vec3.fromValues(x, y, z)); return [l[0], l[1], l[2]]; },
   toWorld: (x, y, z) => { const w = vec3.transformMat4(vec3.create(), vec3.fromValues(x, y, z), terrain.transform.modelMatrix); return [w[0], w[1], w[2]]; },
@@ -477,15 +476,15 @@ function refreshCavePanel(): void {
   depth.value = String(n.depth);
   depth.disabled = n.kind === 'entrance';
   $('ceDepthOut').textContent = n.kind === 'entrance' ? 'à superfície' : `${n.depth} m`;
-  $('ceDepthOut').title = roofOpens(n) ? 'O teto abre à superfície' : '';
-  ($('ceDepthOut') as HTMLElement).style.color = roofOpens(n) ? '#ffaa3c' : '';
+  $('ceDepthOut').title = caveRoofOpens(n) ? 'O teto abre à superfície' : '';
+  ($('ceDepthOut') as HTMLElement).style.color = caveRoofOpens(n) ? '#ffaa3c' : '';
   const links = caveDraft.links.filter((l) => l.to === caveDraft.selected).length;
   $('ceLinks').textContent = links ? `ligado a ${links} gruta${links > 1 ? 's' : ''}` : '';
 }
 
 /** A fresh draft (the roughness kept, a new seed). */
 function resetCaveDraft(): void {
-  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  caveDraft = emptyCaveDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
   nodeDrag = null;
   showCaveOptions();
 }
@@ -502,7 +501,7 @@ function applyCaveDraft(): void {
 function draftNodeAt(px: number, py: number): number {
   let best = -1, bestD = 16;
   caveDraft.nodes.forEach((n, i) => {
-    const s = toScreen(nodeWorld(n, caveSpace));
+    const s = toScreen(caveNodeWorld(n, caveSpace));
     const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
     if (d < bestD) { best = i; bestD = d; }
   });
@@ -530,7 +529,7 @@ function caveEditDown(px: number, py: number): void {
   if (caveDraft.nodes.length) {
     const other = otherNodeAt(px, py);
     if (other) {
-      if (linkTo(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
+      if (linkCaveDraft(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
       refreshCavePanel();
       return;
     }
@@ -542,7 +541,7 @@ function caveEditDown(px: number, py: number): void {
     if (cave) { caveDraft = caveToDraft(cave, caveSpace); showCaveOptions(); hint('A editar: muda os nós e Aplica'); } else hint('Toca numa gruta para a editar');
     return;
   }
-  addNode(caveDraft, p[0], p[2]);
+  addCaveNode(caveDraft, p[0], p[2]);
   showCaveOptions();
 }
 
@@ -566,7 +565,7 @@ function drawDraft(): void {
       }
     }
   }
-  const pts = caveDraft.nodes.map((n) => screenOf(nodeWorld(n, caveSpace), n.r));
+  const pts = caveDraft.nodes.map((n) => screenOf(caveNodeWorld(n, caveSpace), n.r));
   octx.lineWidth = 2;
   octx.strokeStyle = 'rgba(255, 170, 60, 0.9)';
   for (const [a, b] of caveDraft.edges) {
@@ -598,19 +597,19 @@ function drawDraft(): void {
 }
 
 document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => (b.onclick = () => {
-  setKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
+  setCaveNodeKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
   refreshCavePanel();
 }));
 $('ceRadius').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.r = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
 $('ceDepth').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.depth = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
 $('ceRough').oninput = (e) => { caveDraft.rough = Number((e.target as HTMLInputElement).value) / 100; refreshCavePanel(); };
-$('ceDelete').onclick = () => { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); };
+$('ceDelete').onclick = () => { removeCaveNode(caveDraft, caveDraft.selected); showCaveOptions(); };
 $('ceApply').onclick = applyCaveDraft;
 $('ceCancel').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
 $('ceClose').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
 document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
   caveMode = b.dataset.mode as typeof caveMode;
-  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  caveDraft = emptyCaveDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
   document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
   showCaveOptions();
 }));
@@ -673,7 +672,7 @@ window.addEventListener('keydown', (e) => {
   running = e.shiftKey;
   if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
   if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); if (caveEditing() && caveDraft.nodes.length) resetCaveDraft(); }
-  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { removeCaveNode(caveDraft, caveDraft.selected); showCaveOptions(); }
   if (e.code === 'KeyR' && !walking) { if (grassEdOpen) closeGrassEd(); else openGrassEd(); }
   if (e.code === 'KeyG' && !walking) { if (genOpen) closeGen(); else openGen(); }
 });
