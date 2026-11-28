@@ -1,7 +1,7 @@
 // Saving the terrain: the chunks as the engine saves them (TerrainBehaviour.
 // saveChunks), the relief's numbers and the water, gzipped and in base64 so a painted
 // 3 × 3 terrain fits in the browser's storage (and in a small file).
-import type { SavedTerrainChunk } from 'omega-game-engine';
+import type { GrassKind, SavedTerrainChunk } from 'omega-game-engine';
 import type { Area, GenSettings } from './generator';
 
 export interface SavedWorld {
@@ -13,7 +13,7 @@ export interface SavedWorld {
   /** Trees on and how many (worlds saved before them have none: trees on). */
   trees?: { on: boolean; density: number };
   /** Grass on and how much (0 to 1). */
-  grass?: { on: boolean; density: number };
+  grass?: { on: boolean; density: number; kinds?: GrassKind[]; patches?: number };
   chunks: SavedTerrainChunk[];
 }
 

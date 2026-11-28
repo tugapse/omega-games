@@ -14,7 +14,7 @@ rules, Rapier colliders, undo, LOD, and a toolbox built on top of it.
 | **Painting** | grass, dirt on slopes over 22°, rock over 33°, snow over 38 m; paint any layer over the rules |
 | **Physics** | Rapier heightfield colliders, rebuilt after each stroke; balls to roll down it |
 | **Saving** | by itself in the browser (gzipped, ~400 KB painted), or to a `.terreno` file |
-| **Grass** | tufts of blades swaying in the wind near the camera, where the grass layer is; thins out with distance |
+| **Grass** | tufts of blades swaying in the wind near the camera, where the grass layer is; kinds you shape and colour, mixed in patches |
 | **Trees** | pines and broadleaves scattered by the rules or the painting, in woods and clearings; rebuilt where you sculpt |
 | **Relief** | a generator with presets and nine numbers, live on the terrain; heightmaps in and out (PNG, .r16) |
 | **Tests** | 5 here (the generator's panel, saving); the tools and trees are tested in the engine |
@@ -65,6 +65,29 @@ Tufts of five low-poly blades, darker at the foot, sway in the wind; within 60 m
 (40 m with `?quality=low`), thinning out towards the edge. It is the engine's
 `TerrainGrassBehaviour`, drawn with instances: about 20 000 tufts on a desktop, a few thousand
 on a phone.
+
+### The grass editor
+
+![The grass editor beside a slope of meadow grass, dry grass and reeds in patches](media/grass-editor.jpg)
+
+**☰ → 🌱 Editor de relva** (or **R**, or ✎ by the grass slider) edits the kinds of grass. Up to
+six kinds mix on the terrain in patches (**Manchas**: 0 an even mix, 1 clear patches). For the
+kind picked: its name, the colour of its blades and of their tips, and its shape, drawn from the
+side and swaying as you change it:
+
+| Number | What it changes |
+| --- | --- |
+| **Folhas** / **Segmentos** | blades in a tuft, and how smoothly each bends |
+| **Altura** / **Largura** | a tuft's size (m) |
+| **Espalhar** | how far from the middle the blades stand |
+| **Curvar** / **Cair** | how far the tips bend out, and droop back down |
+| **Espessura** / **Variação** | a blade's width, and how much shorter some are |
+| **Base escura** / **Tom pontas** | how dark the foot is, how much the tips take their colour |
+| **Proporção** | its share beside the other kinds |
+
+**+ Juntar tipo** adds one from a preset (Prado, Seca, Musgo, Juncos, Outono), **Forma de** gives
+the picked kind a preset's shape and colours. The terrain follows a moment after a control is let
+go; the kinds are saved with the terrain.
 
 ### The relief generator
 
