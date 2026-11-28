@@ -9,7 +9,7 @@ import {
   LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
   RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
   RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour,
-  ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, TerrainVegetationBehaviour,
+  ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
@@ -415,6 +415,8 @@ $('step').oninput = (e) => (step = Number((e.target as HTMLInputElement).value))
 $('bake').onclick = () => { terrain.bakeRules(); hint('As regras estão agora na pintura: retoca-as à mão'); closeMenu(); };
 $('clear').onclick = () => { terrain.clearPainting(); hint('Sem pintura: só as regras'); closeMenu(); };
 $('genOpen').onclick = () => openGen();
+$('grassEdOpen').onclick = () => openGrassEd();
+$('grassEdBtn').onclick = (e) => { e.preventDefault(); if (grassEdOpen) closeGrassEd(); else openGrassEd(); };
 // Asks twice, on the button itself (no browser dialog): nothing of this can be undone.
 let resetArmed = 0;
 $('reset').onclick = () => {
@@ -458,7 +460,8 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || document.activeElement instanceof HTMLInputElement) return;
   running = e.shiftKey;
   if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
-  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); }
+  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); }
+  if (e.code === 'KeyR' && !walking) { if (grassEdOpen) closeGrassEd(); else openGrassEd(); }
   if (e.code === 'KeyG' && !walking) { if (genOpen) closeGen(); else openGen(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); running = e.shiftKey; });
@@ -816,7 +819,7 @@ let saved = '', saveAt = 0;
 function signature(): string {
   let v = 0;
   for (const c of terrain.grid.all()) v += c.heightVersion * 3 + c.splatVersion * 7 + c.cx * 101 + c.cz * 13;
-  return `${terrain.grid.count}:${v}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}`;
+  return `${terrain.grid.count}:${v}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}:${JSON.stringify(grassApplied)}`;
 }
 
 function worldNow(): SavedWorld {
@@ -868,6 +871,7 @@ function loadWorld(w: SavedWorld): void {
   if (genOpen) { draft = { ...gen }; draftImage = null; syncGenInputs(); queuePreview(); }
   setTrees(w.trees?.on ?? true, w.trees?.density ?? TREE_DENSITY);
   setGrass(w.grass?.on ?? true, w.grass?.density ?? 0.7);
+  setGrassKinds(w.grass?.kinds?.length ? w.grass.kinds : [structuredClone(GRASS_PRESETS[0])], w.grass?.patches ?? 0.7);
   setWater(w.water.on, w.water.level);
   keepInside();
   saved = signature();
@@ -889,6 +893,7 @@ function resetAll(): void {
   setWater(false, 0);
   setTrees(true, TREE_DENSITY);
   setGrass(true, 0.7);
+  setGrassKinds([structuredClone(GRASS_PRESETS[0])], 0.7);
   while (balls.length) scene.removeEntity(balls.pop()!);
   if (walking) setWalking(false);
   orbit.target[0] = orbit.target[2] = 0;
@@ -1024,6 +1029,7 @@ function frame(now: number): void {
   if (grass) grass.holdDuringStrokes = !genStroke;
   syncVegetation();
   if (genOpen) drawGenView();
+  if (grassEdOpen) drawGrassPreview(now / 1000);
   ($('undo') as HTMLButtonElement).disabled = !terrain.history.canUndo;
   ($('redo') as HTMLButtonElement).disabled = !terrain.history.canRedo;
   engine.update(dt);
@@ -1059,6 +1065,7 @@ const NOISE_ONLY: (keyof GenSettings)[] = ['octaves', 'persistence', 'ridges', '
 
 function openGen(): void {
   closeMenu();
+  closeGrassEd();
   if (walking) setWalking(false);
   draft = { ...gen };
   draftImage = genImage;
@@ -1322,6 +1329,8 @@ function syncVegetation(): void {
     grass.seed = gen.seed;
     grass.density = grassState.on ? grassState.density * GRASS_FULL : 0;
     grass.water = vegetation.water;
+    grass.kinds = grassApplied.kinds;
+    grass.patches = grassApplied.patches;
   }
 }
 
@@ -1329,8 +1338,10 @@ function syncVegetation(): void {
 
 /** Tufts a square metre at full density (less on slow devices). */
 let GRASS_FULL = 5;
-const grassState = { on: true, density: 0.7 };
+const grassState: { on: boolean; density: number; kinds: GrassKind[]; patches: number } = { on: true, density: 0.7, kinds: [structuredClone(GRASS_PRESETS[0])], patches: 0.7 };
 let grass: TerrainGrassBehaviour | undefined;
+/** What the grass shows: the editor's kinds, copied a moment after a control is let go. */
+let grassApplied = { kinds: structuredClone(grassState.kinds), patches: grassState.patches };
 
 function setGrass(on: boolean, density: number): void {
   grassState.on = on;
@@ -1341,7 +1352,216 @@ function setGrass(on: boolean, density: number): void {
   syncVegetation();
 }
 
+// ---- The grass editor: kinds of grass, their shape and colours ----
+
+let grassEdOpen = false;
+/** The kind being edited (index into grassState.kinds, which the panel edits; the grass gets a copy once a control is let go). */
+let geKind = 0;
+let geApplyTimer = 0;
+const geView = $('geView') as HTMLCanvasElement;
+const geCtx = geView.getContext('2d')!;
+const GE_SLIDERS: [string, string, number, number, number, string][] = [
+  ['tuft.blades', 'Folhas', 1, 12, 1, ''],
+  ['tuft.segments', 'Segmentos', 2, 6, 1, ''],
+  ['height', 'Altura', 0.05, 1.5, 0.01, ' m'],
+  ['width', 'Largura', 0.1, 0.9, 0.01, ' m'],
+  ['tuft.spread', 'Espalhar', 0, 1, 0.01, ''],
+  ['tuft.lean', 'Curvar', 0, 1.5, 0.01, ''],
+  ['tuft.droop', 'Cair', 0, 1, 0.01, ''],
+  ['tuft.bladeWidth', 'Espessura', 0.03, 0.3, 0.005, ''],
+  ['tuft.heightVariation', 'Variação', 0, 0.8, 0.01, ''],
+  ['tipShade', 'Base escura', 0, 0.9, 0.01, ''],
+  ['tipAmount', 'Tom pontas', 0, 1, 0.01, ''],
+  ['weight', 'Proporção', 0, 5, 0.1, ''],
+];
+
+const getPath = (o: any, path: string) => path.split('.').reduce((a, k) => a?.[k], o);
+function setPath(o: any, path: string, v: number): void {
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  keys.reduce((a, k) => a[k], o)[last] = v;
+}
+const toHex = (c: number[]) => '#' + c.map((v) => Math.round(Math.min(Math.max(v, 0), 1) * 255).toString(16).padStart(2, '0')).join('');
+const fromHex = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+
+function setGrassKinds(kinds: GrassKind[], patches: number): void {
+  grassState.kinds = structuredClone(kinds);
+  grassState.patches = patches;
+  grassApplied = { kinds: structuredClone(kinds), patches };
+  geKind = Math.min(geKind, grassState.kinds.length - 1);
+  if (grassEdOpen) syncGrassEditor();
+}
+
+function openGrassEd(): void {
+  closeMenu();
+  closeGen();
+  if (walking) setWalking(false);
+  grassEdOpen = true;
+  $('grassEd').classList.add('open');
+  document.body.classList.add('gen');
+  syncGrassEditor();
+  hint('Aproxima a câmara para ver a relva no terreno');
+}
+
+function closeGrassEd(): void {
+  if (!grassEdOpen) return;
+  grassEdOpen = false;
+  $('grassEd').classList.remove('open');
+  document.body.classList.remove('gen');
+}
+
+/** The grass gets the kinds a moment after a control is let go (it makes the tiles again). */
+function grassKindsChanged(released: boolean): void {
+  clearTimeout(geApplyTimer);
+  if (released) geApplyTimer = window.setTimeout(() => { grassApplied = { kinds: structuredClone(grassState.kinds), patches: grassState.patches }; }, 350);
+}
+
+function buildGrassEditor(): void {
+  const box = $('geSliders');
+  for (const [path, label, min, max, stepBy] of GE_SLIDERS) {
+    const row = document.createElement('label');
+    row.innerHTML = `<span>${label}</span><input data-path="${path}" type="range" min="${min}" max="${max}" step="${stepBy}"><output></output>`;
+    box.appendChild(row);
+    const input = row.querySelector('input')!;
+    input.oninput = () => { setPath(grassState.kinds[geKind], path, Number(input.value)); showGeValue(row); syncKindChips(); };
+    input.onchange = () => grassKindsChanged(true);
+  }
+  const mix = document.createElement('label');
+  mix.innerHTML = '<span>Manchas</span><input id="gePatches" type="range" min="0" max="1" step="0.01"><output></output>';
+  $('geMix').appendChild(mix);
+  const patches = mix.querySelector('input')!;
+  patches.oninput = () => { grassState.patches = Number(patches.value); mix.querySelector('output')!.textContent = patches.value; };
+  patches.onchange = () => grassKindsChanged(true);
+  $('geMix').style.cssText = 'display:grid;gap:3px';
+  mix.style.cssText = 'display:grid;grid-template-columns:80px 1fr 50px;align-items:center;gap:6px';
+  for (const p of GRASS_PRESETS) {
+    const b = document.createElement('button');
+    b.className = 'gbtn';
+    b.textContent = p.name;
+    b.title = `A forma e as cores de ${p.name}`;
+    b.onclick = () => {
+      const k = grassState.kinds[geKind];
+      grassState.kinds[geKind] = { ...structuredClone(p), name: k.name, weight: k.weight };
+      syncGrassEditor();
+      grassKindsChanged(true);
+    };
+    $('gePresets').appendChild(b);
+  }
+  const add = $('geAdd') as HTMLSelectElement;
+  add.innerHTML = '<option value="">+ Juntar tipo…</option>' + GRASS_PRESETS.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+  add.onchange = () => {
+    const p = GRASS_PRESETS[Number(add.value)];
+    add.value = '';
+    if (!p || grassState.kinds.length >= 6) return;
+    const names = new Set(grassState.kinds.map((k) => k.name));
+    let name = p.name, n = 2;
+    while (names.has(name)) name = `${p.name} ${n++}`;
+    grassState.kinds.push({ ...structuredClone(p), name });
+    geKind = grassState.kinds.length - 1;
+    syncGrassEditor();
+    grassKindsChanged(true);
+  };
+  $('geRemove').onclick = () => {
+    if (grassState.kinds.length < 2) return;
+    grassState.kinds.splice(geKind, 1);
+    geKind = Math.max(0, geKind - 1);
+    syncGrassEditor();
+    grassKindsChanged(true);
+  };
+  const name = $('geName') as HTMLInputElement;
+  name.oninput = () => { grassState.kinds[geKind].name = name.value || 'Relva'; syncKindChips(); };
+  name.onchange = () => grassKindsChanged(true);
+  const color = $('geColor') as HTMLInputElement, tip = $('geTip') as HTMLInputElement;
+  color.oninput = () => { grassState.kinds[geKind].color = fromHex(color.value); syncKindChips(); };
+  tip.oninput = () => { grassState.kinds[geKind].tipColor = fromHex(tip.value); };
+  color.onchange = tip.onchange = () => grassKindsChanged(true);
+  $('geClose').onclick = () => closeGrassEd();
+}
+
+function showGeValue(row: HTMLElement): void {
+  const input = row.querySelector('input')!, spec = GE_SLIDERS.find((g) => g[0] === input.dataset.path)!;
+  const v = Number(input.value);
+  row.querySelector('output')!.textContent = (Number.isInteger(v) ? String(v) : v.toFixed(2)) + spec[5];
+}
+
+function syncKindChips(): void {
+  const box = $('geKinds');
+  box.innerHTML = '';
+  grassState.kinds.forEach((k, i) => {
+    const b = document.createElement('button');
+    b.className = 'gbtn' + (i === geKind ? ' on' : '');
+    b.innerHTML = `<span class="sw" style="background:${toHex(k.color)}"></span>${k.name.replace(/[<&]/g, '')}`;
+    b.onclick = () => { geKind = i; syncGrassEditor(); };
+    box.appendChild(b);
+  });
+  ($('geRemove') as HTMLButtonElement).disabled = grassState.kinds.length < 2;
+}
+
+function syncGrassEditor(): void {
+  const k = grassState.kinds[geKind];
+  syncKindChips();
+  ($('geName') as HTMLInputElement).value = k.name;
+  ($('geColor') as HTMLInputElement).value = toHex(k.color);
+  ($('geTip') as HTMLInputElement).value = toHex(k.tipColor);
+  document.querySelectorAll<HTMLInputElement>('#geSliders input').forEach((input) => {
+    input.value = String(getPath(k, input.dataset.path!) ?? 0);
+    showGeValue(input.parentElement!);
+  });
+  const patches = $('gePatches') as HTMLInputElement;
+  patches.value = String(grassState.patches);
+  patches.parentElement!.querySelector('output')!.textContent = patches.value;
+}
+
+let geMesh: { key: string; mesh: ReturnType<typeof grassTuft> } | null = null;
+
+/** The kind from the side: three tufts swaying, coloured as on the terrain. */
+function drawGrassPreview(time: number): void {
+  const k = grassState.kinds[geKind];
+  if (!k) return;
+  const key = JSON.stringify(k.tuft);
+  if (geMesh?.key !== key) geMesh = { key, mesh: grassTuft(k.tuft) };
+  const m = geMesh.mesh, W = geView.width, H = geView.height;
+  const sky = geCtx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#9cc4e4'); sky.addColorStop(1, '#d9e8f0');
+  geCtx.fillStyle = sky;
+  geCtx.fillRect(0, 0, W, H);
+  // The scale follows the kind's height, so short grass is not lost.
+  const ground = H - 18, ppm = (H - 30) / Math.max(0.35, k.height * 1.15);
+  geCtx.fillStyle = '#5a4a32';
+  geCtx.fillRect(0, ground, W, H - ground);
+  const tris: { pts: number[]; z: number; v: number }[] = [];
+  [-1, 0, 1].forEach((t, n) => {
+    const cx = W / 2 + t * W * 0.3, turn = n * 2.1 + 0.4, cs = Math.cos(turn), sn = Math.sin(turn);
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const pts: number[] = [];
+      let z = 0, v = 0;
+      for (let j = 0; j < 3; j++) {
+        const q = m.vertices[m.indices[i + j]], uv = m.uvs[m.indices[i + j]][1];
+        const x = (q[0] * cs - q[2] * sn) * k.width, zz = (q[0] * sn + q[2] * cs) * k.width;
+        const sway = (Math.sin(time * 1.6 + n * 1.7) * 0.7 + Math.sin(time * 3.7 + n) * 0.3) * 0.08 * uv * uv;
+        pts.push(cx + (x + sway) * ppm, ground - q[1] * k.height * ppm);
+        z += zz; v += uv;
+      }
+      tris.push({ pts, z: z / 3, v: v / 3 });
+    }
+  });
+  tris.sort((a, b) => b.z - a.z);
+  for (const t of tris) {
+    const shade = (1 - k.tipShade) + k.tipShade * t.v, mixTip = t.v * t.v * k.tipAmount, depth = 0.85 + 0.15 * Math.max(-1, Math.min(1, -t.z * 3));
+    const c = k.color.map((c0, i) => (c0 * shade * (1 - mixTip) + k.tipColor[i] * mixTip) * depth);
+    geCtx.fillStyle = toHex(c);
+    geCtx.beginPath();
+    geCtx.moveTo(t.pts[0], t.pts[1]); geCtx.lineTo(t.pts[2], t.pts[3]); geCtx.lineTo(t.pts[4], t.pts[5]);
+    geCtx.closePath();
+    geCtx.fill();
+  }
+  geCtx.fillStyle = 'rgba(0,0,0,.45)';
+  geCtx.font = '11px system-ui';
+  geCtx.fillText(`${k.height.toFixed(2)} m`, 6, 14);
+}
+
 buildGenPanel();
+buildGrassEditor();
 setTrees(trees.on, trees.density);
 setGrass(grassState.on, grassState.density);
 setTool('view');
