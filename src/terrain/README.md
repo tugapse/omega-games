@@ -159,7 +159,7 @@ The camera never leaves the terrain.
 
 ## How it is made
 
-The demo is mostly page: the terrain, its tools, its trees and its grass are the engine's (6.2.0). They
+The demo is mostly page: the terrain, its tools, its trees and its grass (with its kinds) are the engine's (6.3.0). They
 were built here first and moved into the engine once they worked.
 
 ```mermaid
