@@ -342,7 +342,7 @@ let stampShape: StampShape = 'hill';
 /** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
 let caveMode: 'create' | 'edit' | 'tunnel' | 'pit' | 'fill' = 'create';
 /** The cave being drawn in the editor (Criar, Editar), dug on Aplicar. */
-let caveDraft: CaveDraft = emptyDraft();
+let caveDraft: CaveDraft = emptyDraft(0.7);
 /** The draft node being dragged, if any. */
 let nodeDrag: number | null = null;
 /** How deep a pit goes (m). */
@@ -350,7 +350,7 @@ let pitDepth = 12;
 /** How far a tunnel goes down from its mouth to its end (m; negative goes up). */
 let tunnelDrop = 4;
 /** How rough cave walls are (0 to 1). */
-let caveRough = 0.5;
+let caveRough = 0.7;
 /** The tunnel being drawn: from its mouth (or the end it carries on) to the finger. */
 let tunneling: { from: vec3; to: vec3; extend?: { cave: TerrainCave; node: number } } | null = null;
 /** The widest pit (m): wider ones would take long to make. */
