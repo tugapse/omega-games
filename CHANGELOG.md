@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Omega Terreno: ○ Furo cuts holes in the ground and fills them (the first step towards caves): undone like a stroke, saved with the world, nothing grows in them and balls fall through.
+- Omega Terreno: ◎ Gruta digs caves: a level tunnel into a slope, the way the camera looks (Túnel, Comprimento), or a pit (Poço, Fundo); Tapar fills one. Each cave has rock walls and an earth floor that get darker deeper, a round mouth, and a collider. Caves are undone like strokes and saved with the world (omega-game-engine, Unreleased).
 - Omega Terreno: a grass editor (☰, R or ✎): kinds of grass with their shape and colours, mixed in patches, saved with the terrain.
 - Omega Terreno: grass (🌱 Relva, a density) near the camera, swaying in the wind, where the grass layer is; trees drawn as instances (omega-game-engine 6.2.0).
 - Omega Terreno uses the engine's terrain tools and vegetation (omega-game-engine 6.1.0): its own ramp, brushes, growing, relief and trees moved there; trees now grow where the grass layer is, by the rules or the painting.

@@ -128,7 +128,9 @@
   <div id="options" class="bar">
     <span id="layers" style="display:flex;gap:6px"></span>
     <span id="stamps" style="display:none;gap:4px"></span>
-    <span id="holeModes" style="display:none;gap:4px"><button data-fill="0" class="on">Furar</button><button data-fill="1">Tapar</button></span>
+    <span id="holeModes" style="display:none;gap:4px"><button data-mode="tunnel" class="on">Túnel</button><button data-mode="pit">Poço</button><button data-mode="fill">Tapar</button></span>
+    <label id="depthBox" style="display:none">Fundo <input id="pitDepth" type="range" min="3" max="40" value="12"></label>
+    <label id="lengthBox" style="display:none">Comprimento <input id="tunnelLength" type="range" min="5" max="80" value="30"></label>
     <label id="stepBox" style="display:none">Degrau <input id="step" type="range" min="2" max="20" value="6"></label>
     <label>Tamanho <input id="radius" type="range" min="2" max="60" value="14"></label>
     <label>Força <input id="strength" type="range" min="5" max="100" value="50"></label>
@@ -148,7 +150,7 @@
     <button data-tool="terrace"><span class="i">≣</span>Socalcos</button>
     <button data-tool="stamp"><span class="i">◉</span>Carimbo</button>
     <button data-tool="erode"><span class="i">☂</span>Erosão</button>
-    <button data-tool="hole"><span class="i">○</span>Furo</button>
+    <button data-tool="pit"><span class="i">◎</span>Gruta</button>
     <button data-tool="grow"><span class="i">⊞</span>Aumentar</button>
     <button data-tool="paint"><span class="i">✎</span>Pintar</button>
     <button data-tool="erase"><span class="i">⌫</span>Apagar</button>

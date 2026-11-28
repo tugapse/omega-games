@@ -81,8 +81,8 @@ function placeCamera(): void {
     target[0] + Math.cos(pitch) * Math.sin(yaw) * distance,
     target[1] + Math.sin(pitch) * distance,
     target[2] + Math.cos(pitch) * Math.cos(yaw) * distance);
-  // Keep the eye above the ground.
-  const ground = terrain?.heightAt(eye[0], eye[2]);
+  // Keep the eye above the ground (where it would be over a cave's mouth).
+  const ground = terrain?.heightAt(eye[0], eye[2], true);
   if (ground !== undefined && eye[1] < ground + 3) eye[1] = ground + 3;
   camera.transform.setLocalPosition(eye[0], eye[1], eye[2]);
   camera.transform.lookAt(target);
@@ -299,7 +299,7 @@ function dropBalls(): void {
     if (balls.length >= 30) scene.removeEntity(balls.shift()!);
     const e = new SceneEntity('Ball');
     const x = orbit.target[0] + (Math.random() - 0.5) * 30, z = orbit.target[2] + (Math.random() - 0.5) * 30;
-    const h = terrain.heightAt(x, z) ?? orbit.target[1];
+    const h = terrain.heightAt(x, z, true) ?? orbit.target[1];
     e.transform.setLocalPosition(x, h + 25 + k * 4, z);
     e.transform.setLocalScale(2, 2, 2);
     const m = new LitMaterial();
@@ -326,12 +326,18 @@ function dropBalls(): void {
 }
 
 // ---- Tools ----
-type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'hole' | 'grow' | 'paint' | 'erase';
+type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'pit' | 'grow' | 'paint' | 'erase';
 let tool: Tool = 'view';
 let layer = 0;
 let stampShape: StampShape = 'hill';
-/** The hole tool fills holes instead of cutting them. */
-let fillHoles = false;
+/** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
+let caveMode: 'tunnel' | 'pit' | 'fill' = 'tunnel';
+/** How deep a pit goes (m). */
+let pitDepth = 12;
+/** How long a tunnel runs (m). */
+let tunnelLength = 30;
+/** The widest pit (m): wider ones would take long to make. */
+const MAX_PIT = 20;
 /** The terrace brush's step (m). */
 let step = 6;
 /** The most chunks the terrain grows to. */
@@ -350,7 +356,7 @@ const HINTS: Record<Tool, string> = {
   terrace: 'Arrasta para fazer socalcos · Degrau é a altura de cada um',
   stamp: 'Escolhe a forma e toca no terreno · Tamanho é a largura, Força a altura',
   erode: 'Arrasta: a chuva escava ravinas e enche as covas',
-  hole: 'Arrasta para abrir buracos no chão (onde nascerão grutas) · Tapar fecha-os',
+  pit: 'Túnel: toca numa encosta e ele entra para onde olhas · Poço: desce a direito · Tamanho é a largura (até 20 m) · Tapar fecha um',
   grow: 'Toca num + para juntar um bloco ao terreno (não se anula)',
   paint: 'Escolhe a camada e pinta · dois dedos movem a câmara',
   erase: 'Arrasta para voltar às regras · dois dedos movem a câmara',
@@ -362,7 +368,8 @@ function setTool(t: Tool): void {
   document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('layers').style.display = t === 'paint' ? 'flex' : 'none';
   $('stamps').style.display = t === 'stamp' ? 'flex' : 'none';
-  $('holeModes').style.display = t === 'hole' ? 'flex' : 'none';
+  $('holeModes').style.display = t === 'pit' ? 'flex' : 'none';
+  showCaveOptions();
   $('stepBox').style.display = t === 'terrace' ? 'flex' : 'none';
   hint(HINTS[t]);
   settleGen();
@@ -409,10 +416,17 @@ function buildStamps(): void {
 }
 
 document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)));
+function showCaveOptions(): void {
+  $('depthBox').style.display = tool === 'pit' && caveMode === 'pit' ? 'flex' : 'none';
+  $('lengthBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
+}
 document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
-  fillHoles = b.dataset.fill === '1';
+  caveMode = b.dataset.mode as typeof caveMode;
   document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
+  showCaveOptions();
 }));
+$('pitDepth').oninput = (e) => (pitDepth = Number((e.target as HTMLInputElement).value));
+$('tunnelLength').oninput = (e) => (tunnelLength = Number((e.target as HTMLInputElement).value));
 $('radius').oninput = (e) => (brush.radius = Number((e.target as HTMLInputElement).value));
 $('strength').oninput = (e) => (brush.strength = Number((e.target as HTMLInputElement).value) / 100);
 $('hardness').oninput = (e) => (brush.hardness = Number((e.target as HTMLInputElement).value) / 100);
@@ -489,8 +503,8 @@ let lastTap = { time: 0, x: 0, y: 0 };
 /** The ground point under a canvas point, if any. */
 function brushAt(x: number, y: number): vec3 | undefined {
   const { origin, dir } = rayAt(x, y);
-  // The hole tool aims at the ground a hole would have, to fill it or cut on.
-  return terrain.raycast(origin, dir, 3000, tool === 'hole');
+  // The pit tool aims at the ground a hole would have, to fill a pit there.
+  return terrain.raycast(origin, dir, 3000, tool === 'pit');
 }
 
 function pinchOf(): { d: number; a: number; mid: [number, number] } {
@@ -529,10 +543,11 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (tool === 'stamp') { stampAt(e.clientX, e.clientY); return; }
+  if (tool === 'pit') { pitAt(e.clientX, e.clientY); return; }
   if (tool === 'grow') { growAt(e.clientX, e.clientY); return; }
   const p = brushAt(e.clientX, e.clientY);
   stroke = { x: e.clientX, y: e.clientY, target: p?.[1] };
-  terrain.beginStroke(tool === 'paint' || tool === 'erase' ? 'splat' : tool === 'hole' ? 'holes' : 'heights');
+  terrain.beginStroke(tool === 'paint' || tool === 'erase' ? 'splat' : 'heights');
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -672,7 +687,6 @@ function applyTool(dt: number): void {
   if (tool === 'paint') terrain.paintAt(layer, p, brush, dt);
   else if (tool === 'erase') terrain.paintAt(0, p, brush, dt, true);
   else if (tool === 'terrace') terrain.terraceAt(p, brush, dt, step);
-  else if (tool === 'hole') terrain.holesAt(p, brush.radius, fillHoles);
   else if (tool === 'erode') terrain.erodeAt(p, brush, dt); else if (tool === 'raise' || tool === 'lower' || tool === 'smooth' || tool === 'flatten' || tool === 'noise') {
     terrain.sculptAt(tool, p, brush, dt, stroke.target);
   }
@@ -680,13 +694,32 @@ function applyTool(dt: number): void {
 
 // The orbit's target follows the ground under it.
 function followGround(dt: number): void {
-  const h = terrain.heightAt(orbit.target[0], orbit.target[2]) ?? 0;
+  // Over a cave's mouth: the ground around it, so the camera does not jump.
+  const h = terrain.heightAt(orbit.target[0], orbit.target[2], true) ?? 0;
   orbit.target[1] += (h - orbit.target[1]) * Math.min(1, dt * 3);
 }
 
 // ---- Stamps and growing: one tap ----
 
 /** A stamp under a canvas point (one undo step). */
+/**
+ * Where the canvas point meets the ground: a tunnel into the slope (the way
+ * the camera looks), a pit, or the cave there filled.
+ */
+function pitAt(px: number, py: number): void {
+  const p = brushAt(px, py);
+  if (!p) return;
+  if (caveMode === 'fill') {
+    const cave = terrain.caveAt(p[0], p[2]);
+    if (cave) terrain.removeCave(cave); else hint('Aqui não há gruta para tapar');
+    return;
+  }
+  const r = Math.min(brush.radius, MAX_PIT);
+  if (caveMode === 'pit') terrain.addPit(p, r, pitDepth);
+  else terrain.addTunnel(p, rayAt(px, py).dir, r, tunnelLength);
+  if (brush.radius > MAX_PIT) hint(`Grutas até ${MAX_PIT} m de largura`);
+}
+
 function stampAt(px: number, py: number): void {
   const p = brushAt(px, py);
   if (!p) return;
@@ -829,11 +862,11 @@ let saved = '', saveAt = 0;
 function signature(): string {
   let v = 0;
   for (const c of terrain.grid.all()) v += c.heightVersion * 3 + c.splatVersion * 7 + c.cx * 101 + c.cz * 13;
-  return `${terrain.grid.count}:${v}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}:${JSON.stringify(grassApplied)}`;
+  return `${terrain.grid.count}:${v}:${JSON.stringify(terrain.caves)}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}:${JSON.stringify(grassApplied)}`;
 }
 
 function worldNow(): SavedWorld {
-  return { v: 1, seed: gen.seed, gen: { ...gen, area: genArea }, water: { ...water }, trees: { on: trees.on, density: trees.density }, grass: { ...grassState }, chunks: terrain.saveChunks() };
+  return { v: 1, seed: gen.seed, gen: { ...gen, area: genArea }, water: { ...water }, trees: { on: trees.on, density: trees.density }, grass: { ...grassState }, chunks: terrain.saveChunks(), caves: terrain.caves.length ? terrain.saveCaves() : undefined };
 }
 
 /** Saves 1.5 s after the last change (not during a stroke). */
@@ -872,6 +905,7 @@ function loadWorld(w: SavedWorld): void {
   endStroke();
   cancelRamp();
   terrain.loadChunks(w.chunks);
+  terrain.loadCaves(w.caves);
   terrain.sync();
   terrain.history.clear();
   const { area, ...settings } = w.gen ?? { ...GEN_DEFAULT, seed: w.seed, area: { x0: 0, z0: 0, x1: 384, z1: 384 } };
@@ -898,6 +932,7 @@ function resetAll(): void {
   genImage = null;
   makeRelief();
   terrain.clearPainting();
+  terrain.loadCaves([]);
   terrain.history.clear();
   terrain.sync();
   setWater(false, 0);

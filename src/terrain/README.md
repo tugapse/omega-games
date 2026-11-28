@@ -135,7 +135,7 @@ work on an image too.
 | ≣ **Socalcos** | pulls the slope into flat steps | **Degrau** (2–20 m) |
 | ◉ **Carimbo** | Monte, Cratera, Planalto or Vulcão, in one tap | Tamanho = width, Força = height (up to 40 m) |
 | ☂ **Erosão** | hydraulic erosion under the brush | Tamanho, Força, Dureza |
-| ○ **Furo** | **Furar** cuts holes in the ground (where caves will open), **Tapar** fills them; balls fall through and nothing grows there | Tamanho |
+| ◎ **Gruta** | **Túnel**: tap a slope and a level tunnel runs into it the way you look; **Poço**: a pit straight down; **Tapar** fills the one you tap. Rock walls, an earth floor, darker deeper; balls roll in | Tamanho = width (up to 20 m), **Comprimento** (5–80 m) or **Fundo** (3–40 m) |
 | ⊞ **Aumentar** | adds a chunk on a free side (not undone) | |
 | ✎ **Pintar** / ⌫ **Apagar** | paints a layer over the rules, or fades the painting back to them | the layer, Tamanho, Força |
 
