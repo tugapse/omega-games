@@ -8,7 +8,7 @@ import {
   DependencyManager, DirectionalLight, Engine, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
   LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
   RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
-  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour,
+  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave,
   ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
@@ -269,7 +269,7 @@ async function start(): Promise<void> {
   buildStamps();
   if (!params.has('seed')) await loadLocal();
   saved = signature();
-  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get waterEntity() { return waterEntity; } };
+  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get tunneling() { return tunneling; }, get waterEntity() { return waterEntity; } };
   requestAnimationFrame(frame);
   setTimeout(checkTerrain, 4000);
 }
@@ -334,8 +334,12 @@ let stampShape: StampShape = 'hill';
 let caveMode: 'tunnel' | 'pit' | 'fill' = 'tunnel';
 /** How deep a pit goes (m). */
 let pitDepth = 12;
-/** How long a tunnel runs (m). */
-let tunnelLength = 30;
+/** How far a tunnel goes down from its mouth to its end (m; negative goes up). */
+let tunnelDrop = 4;
+/** How rough cave walls are (0 to 1). */
+let caveRough = 0.5;
+/** The tunnel being drawn: from its mouth (or the end it carries on) to the finger. */
+let tunneling: { from: vec3; to: vec3; extend?: { cave: TerrainCave; node: number } } | null = null;
 /** The widest pit (m): wider ones would take long to make. */
 const MAX_PIT = 20;
 /** The terrace brush's step (m). */
@@ -356,7 +360,7 @@ const HINTS: Record<Tool, string> = {
   terrace: 'Arrasta para fazer socalcos · Degrau é a altura de cada um',
   stamp: 'Escolhe a forma e toca no terreno · Tamanho é a largura, Força a altura',
   erode: 'Arrasta: a chuva escava ravinas e enche as covas',
-  pit: 'Túnel: toca numa encosta e ele entra para onde olhas · Poço: desce a direito · Tamanho é a largura (até 20 m) · Tapar fecha um',
+  pit: 'Túnel: arrasta da boca até onde acaba (como a rampa); começa no fim de um túnel para o continuar · Poço: toca · Tamanho é a largura',
   grow: 'Toca num + para juntar um bloco ao terreno (não se anula)',
   paint: 'Escolhe a camada e pinta · dois dedos movem a câmara',
   erase: 'Arrasta para voltar às regras · dois dedos movem a câmara',
@@ -418,7 +422,8 @@ function buildStamps(): void {
 document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)));
 function showCaveOptions(): void {
   $('depthBox').style.display = tool === 'pit' && caveMode === 'pit' ? 'flex' : 'none';
-  $('lengthBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
+  $('dropBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
+  $('roughBox').style.display = tool === 'pit' && caveMode !== 'fill' ? 'flex' : 'none';
 }
 document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
   caveMode = b.dataset.mode as typeof caveMode;
@@ -426,7 +431,8 @@ document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) =>
   showCaveOptions();
 }));
 $('pitDepth').oninput = (e) => (pitDepth = Number((e.target as HTMLInputElement).value));
-$('tunnelLength').oninput = (e) => (tunnelLength = Number((e.target as HTMLInputElement).value));
+$('tunnelDrop').oninput = (e) => (tunnelDrop = Number((e.target as HTMLInputElement).value));
+$('caveRough').oninput = (e) => (caveRough = Number((e.target as HTMLInputElement).value) / 100);
 $('radius').oninput = (e) => (brush.radius = Number((e.target as HTMLInputElement).value));
 $('strength').oninput = (e) => (brush.strength = Number((e.target as HTMLInputElement).value) / 100);
 $('hardness').oninput = (e) => (brush.hardness = Number((e.target as HTMLInputElement).value) / 100);
@@ -543,6 +549,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (tool === 'stamp') { stampAt(e.clientX, e.clientY); return; }
+  if (tool === 'pit' && caveMode === 'tunnel') { startTunnel(e.clientX, e.clientY); return; }
   if (tool === 'pit') { pitAt(e.clientX, e.clientY); return; }
   if (tool === 'grow') { growAt(e.clientX, e.clientY); return; }
   const p = brushAt(e.clientX, e.clientY);
@@ -581,6 +588,7 @@ canvas.addEventListener('pointermove', (e) => {
     hint(`Rampa: ${Math.round(len)} m · ${Math.round(deg)}°`);
     return;
   }
+  if (tunneling) { moveTunnel(e.clientX, e.clientY); return; }
   if (stroke) { stroke.x = e.clientX; stroke.y = e.clientY; }
   else if (tool !== 'view' && tool !== 'grow' && e.pointerType === 'mouse') {
     const g = brushAt(e.clientX, e.clientY);
@@ -604,6 +612,7 @@ function finishRamp(): void {
 
 function cancelRamp(): void {
   ramping = null;
+  tunneling = null;
 }
 
 const up = (e: PointerEvent) => {
@@ -613,7 +622,7 @@ const up = (e: PointerEvent) => {
   if (pointers.size === 0) {
     drag = null;
     endStroke();
-    if (e.type === 'pointercancel') cancelRamp(); else finishRamp();
+    if (e.type === 'pointercancel') cancelRamp(); else { finishRamp(); finishTunnel(); }
     if (e.pointerType !== 'mouse') terrain.showBrush(null);
   }
 };
@@ -636,7 +645,7 @@ function toScreen(p: ArrayLike<number>): [number, number] | undefined {
 }
 
 function drawOverlay(): void {
-  if (!ramping && !overlayDrawn && tool !== 'grow' && !stick) return;
+  if (!ramping && !tunneling && !overlayDrawn && tool !== 'grow' && !stick) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(overlay.clientWidth * dpr), h = Math.round(overlay.clientHeight * dpr);
   if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
@@ -646,11 +655,15 @@ function drawOverlay(): void {
   mat4.multiply(viewProj, camera.projectionMatrix, view);
   if (stick) drawStick();
   else if (tool === 'grow' && !walking) drawGrowMarkers();
-  if (!ramping) return;
-  const { from: a, to: b } = ramping;
+  if (tunneling) drawBand(tunneling.from, tunneling.to, Math.min(brush.radius, MAX_PIT), [255, 170, 60]);
+  if (ramping) drawBand(ramping.from, ramping.to, brush.radius, [45, 226, 255]);
+}
+
+/** A band `half` wide either side of a line between two world points, with its ends marked. */
+function drawBand(a: vec3, b: vec3, half: number, rgb: [number, number, number]): void {
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
   if (len < 1) return;
-  const px = -dz / len * brush.radius, pz = dx / len * brush.radius;
+  const px = -dz / len * half, pz = dx / len * half;
   const corners = [
     [a[0] + px, a[1], a[2] + pz], [b[0] + px, b[1], b[2] + pz],
     [b[0] - px, b[1], b[2] - pz], [a[0] - px, a[1], a[2] - pz],
@@ -660,9 +673,9 @@ function drawOverlay(): void {
   octx.beginPath();
   corners.forEach((c, k) => (k ? octx.lineTo(c![0], c![1]) : octx.moveTo(c![0], c![1])));
   octx.closePath();
-  octx.fillStyle = 'rgba(45, 226, 255, 0.18)';
+  octx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.18)`;
   octx.fill();
-  octx.strokeStyle = 'rgba(45, 226, 255, 0.9)';
+  octx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.9)`;
   octx.lineWidth = 1.5;
   octx.stroke();
   octx.setLineDash([6, 5]);
@@ -702,10 +715,7 @@ function followGround(dt: number): void {
 // ---- Stamps and growing: one tap ----
 
 /** A stamp under a canvas point (one undo step). */
-/**
- * Where the canvas point meets the ground: a tunnel into the slope (the way
- * the camera looks), a pit, or the cave there filled.
- */
+/** Where the canvas point meets the ground: a pit, or the cave there filled. */
 function pitAt(px: number, py: number): void {
   const p = brushAt(px, py);
   if (!p) return;
@@ -714,9 +724,38 @@ function pitAt(px: number, py: number): void {
     if (cave) terrain.removeCave(cave); else hint('Aqui não há gruta para tapar');
     return;
   }
+  terrain.addPit(p, Math.min(brush.radius, MAX_PIT), pitDepth, caveRough, Math.floor(Math.random() * 1e6));
+  if (brush.radius > MAX_PIT) hint(`Grutas até ${MAX_PIT} m de largura`);
+}
+
+/** Starts drawing a tunnel: from the end of one under the finger (to carry it on), or a new mouth there. */
+function startTunnel(px: number, py: number): void {
+  const p = brushAt(px, py);
+  if (!p) return;
+  const end = terrain.caveEndAt(p[0], p[2]);
+  tunneling = end ? { from: end.point, to: vec3.clone(p), extend: { cave: end.cave, node: end.node } } : { from: p, to: vec3.clone(p) };
+  if (end) hint('A continuar o túnel: arrasta até onde segue');
+}
+
+/** Where the tunnel being drawn ends: under the finger, its drop below where it starts. */
+function moveTunnel(px: number, py: number): void {
+  if (!tunneling) return;
+  const g = brushAt(px, py);
+  if (g) vec3.set(tunneling.to, g[0], tunneling.from[1] - tunnelDrop, g[2]);
+  terrain.showBrush(g ?? null, Math.min(brush.radius, MAX_PIT));
+  const len = Math.hypot(tunneling.to[0] - tunneling.from[0], tunneling.to[2] - tunneling.from[2]);
+  hint(`Túnel: ${Math.round(len)} m · ${tunnelDrop >= 0 ? 'desce' : 'sobe'} ${Math.abs(tunnelDrop)} m`);
+}
+
+/** Digs the tunnel drawn, if it is long enough. */
+function finishTunnel(): void {
+  if (!tunneling) return;
+  const { from, to, extend } = tunneling;
+  tunneling = null;
+  if (Math.hypot(to[0] - from[0], to[2] - from[2]) < 2) { hint('Arrasta da boca até onde o túnel acaba'); return; }
   const r = Math.min(brush.radius, MAX_PIT);
-  if (caveMode === 'pit') terrain.addPit(p, r, pitDepth);
-  else terrain.addTunnel(p, rayAt(px, py).dir, r, tunnelLength);
+  if (extend) terrain.extendCave(extend.cave, extend.node, to, r);
+  else terrain.addTunnel(from, to, r, caveRough, Math.floor(Math.random() * 1e6));
   if (brush.radius > MAX_PIT) hint(`Grutas até ${MAX_PIT} m de largura`);
 }
 
