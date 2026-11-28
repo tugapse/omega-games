@@ -135,7 +135,7 @@ work on an image too.
 | ≣ **Socalcos** | pulls the slope into flat steps | **Degrau** (2–20 m) |
 | ◉ **Carimbo** | Monte, Cratera, Planalto or Vulcão, in one tap | Tamanho = width, Força = height (up to 40 m) |
 | ☂ **Erosão** | hydraulic erosion under the brush | Tamanho, Força, Dureza |
-| ◎ **Gruta** | **Túnel**: drag from the mouth to where it ends, like the ramp (**Descida** = how far it drops, negative climbs); start a drag on the end of a tunnel to carry it on (bends, galleries). **Poço**: tap for a pit (**Fundo**). **Tapar** fills the cave you tap. Rough rock walls (**Irregular**), a flat earth floor, darker deeper; balls roll in | Tamanho = width (up to 20 m) |
+| ◎ **Gruta** | **Criar**: a cave editor. Tap the ground for the entrance, then where it goes; each tap adds a node joined to the chosen one. In the panel, each node is an Entrada, Túnel or Câmara with its Raio and Profundidade. Drag a node to move it; tap a grey node of another cave to link them. **Aplicar** digs it (joined caves become one); tunnels follow the ground and wind a little. **Editar**: tap a cave to change it. **Túnel**: drag like the ramp (**Descida**). **Poço**: tap (**Fundo**). **Tapar** fills the cave you tap | Tamanho = width for Túnel and Poço (up to 20 m), **Irregular** |
 | ⊞ **Aumentar** | adds a chunk on a free side (not undone) | |
 | ✎ **Pintar** / ⌫ **Apagar** | paints a layer over the rules, or fades the painting back to them | the layer, Tamanho, Força |
 

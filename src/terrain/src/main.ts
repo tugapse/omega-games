@@ -12,6 +12,7 @@ import {
   ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
+import { addNode, caveToDraft, CaveDraft, DraftSpace, draftToCave, emptyDraft, linkTo, nodeWorld, removeNode, roofOpens, setKind } from './cave-editor';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -269,7 +270,7 @@ async function start(): Promise<void> {
   buildStamps();
   if (!params.has('seed')) await loadLocal();
   saved = signature();
-  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get tunneling() { return tunneling; }, get waterEntity() { return waterEntity; } };
+  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get tunneling() { return tunneling; }, get caveDraft() { return caveDraft; }, toScreen: (p: number[]) => toScreen(p), get waterEntity() { return waterEntity; } };
   requestAnimationFrame(frame);
   setTimeout(checkTerrain, 4000);
 }
@@ -331,7 +332,11 @@ let tool: Tool = 'view';
 let layer = 0;
 let stampShape: StampShape = 'hill';
 /** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
-let caveMode: 'tunnel' | 'pit' | 'fill' = 'tunnel';
+let caveMode: 'create' | 'edit' | 'tunnel' | 'pit' | 'fill' = 'create';
+/** The cave being drawn in the editor (Criar, Editar), dug on Aplicar. */
+let caveDraft: CaveDraft = emptyDraft();
+/** The draft node being dragged, if any. */
+let nodeDrag: number | null = null;
 /** How deep a pit goes (m). */
 let pitDepth = 12;
 /** How far a tunnel goes down from its mouth to its end (m; negative goes up). */
@@ -360,7 +365,7 @@ const HINTS: Record<Tool, string> = {
   terrace: 'Arrasta para fazer socalcos · Degrau é a altura de cada um',
   stamp: 'Escolhe a forma e toca no terreno · Tamanho é a largura, Força a altura',
   erode: 'Arrasta: a chuva escava ravinas e enche as covas',
-  pit: 'Túnel: arrasta da boca até onde acaba (como a rampa); começa no fim de um túnel para o continuar · Poço: toca · Tamanho é a largura',
+  pit: 'Criar: toca onde fica a entrada e depois onde segue, ajusta no painel e Aplica · Editar: toca numa gruta · Túnel: arrasta · Poço: toca',
   grow: 'Toca num + para juntar um bloco ao terreno (não se anula)',
   paint: 'Escolhe a camada e pinta · dois dedos movem a câmara',
   erase: 'Arrasta para voltar às regras · dois dedos movem a câmara',
@@ -423,10 +428,178 @@ document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => (b.
 function showCaveOptions(): void {
   $('depthBox').style.display = tool === 'pit' && caveMode === 'pit' ? 'flex' : 'none';
   $('dropBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
-  $('roughBox').style.display = tool === 'pit' && caveMode !== 'fill' ? 'flex' : 'none';
+  $('roughBox').style.display = tool === 'pit' && (caveMode === 'tunnel' || caveMode === 'pit') ? 'flex' : 'none';
+  $('caveEd').classList.toggle('open', caveEditing() && (caveMode === 'create' || !!caveDraft.editing));
+  refreshCavePanel();
 }
+
+// ---- The cave editor ----
+/** The draft's space: the ground (through holes), and world ↔ terrain. */
+const caveSpace: DraftSpace = {
+  ground: (x, z) => terrain.heightAt(x, z, true) ?? 0,
+  toLocal: (x, y, z) => { const l = terrain.toLocal(vec3.fromValues(x, y, z)); return [l[0], l[1], l[2]]; },
+  toWorld: (x, y, z) => { const w = vec3.transformMat4(vec3.create(), vec3.fromValues(x, y, z), terrain.transform.modelMatrix); return [w[0], w[1], w[2]]; },
+};
+const KIND_COLORS: Record<string, string> = { entrance: '#3ee08f', tunnel: '#ffaa3c', chamber: '#c77dff' };
+
+function caveEditing(): boolean {
+  return tool === 'pit' && (caveMode === 'create' || caveMode === 'edit');
+}
+
+function refreshCavePanel(): void {
+  const n = caveDraft.nodes[caveDraft.selected];
+  $('ceTitle').textContent = `${caveDraft.editing ? 'a editar' : 'nova'} · ${caveDraft.nodes.length} nó${caveDraft.nodes.length === 1 ? '' : 's'}`;
+  $('ceHelp').textContent = !caveDraft.nodes.length
+    ? 'Toca no chão onde fica a entrada.'
+    : 'Toca no chão para juntar um nó ao escolhido · arrasta um nó para o mover · toca num nó cinzento de outra gruta para as ligar.';
+  $('ceNode').style.display = n ? 'flex' : 'none';
+  ($('ceApply') as HTMLButtonElement).disabled = !caveDraft.nodes.length;
+  const rough = $('ceRough') as HTMLInputElement;
+  rough.value = String(Math.round(caveDraft.rough * 100));
+  $('ceRoughOut').textContent = `${rough.value}%`;
+  if (!n) return;
+  $('ceWhich').textContent = `Nó ${caveDraft.selected + 1}`;
+  document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => b.classList.toggle('main', b.dataset.kind === n.kind));
+  const radius = $('ceRadius') as HTMLInputElement, depth = $('ceDepth') as HTMLInputElement;
+  radius.value = String(n.r);
+  $('ceRadiusOut').textContent = `${n.r} m`;
+  depth.value = String(n.depth);
+  depth.disabled = n.kind === 'entrance';
+  $('ceDepthOut').textContent = n.kind === 'entrance' ? 'à superfície' : `${n.depth} m`;
+  $('ceDepthOut').title = roofOpens(n) ? 'O teto abre à superfície' : '';
+  ($('ceDepthOut') as HTMLElement).style.color = roofOpens(n) ? '#ffaa3c' : '';
+  const links = caveDraft.links.filter((l) => l.to === caveDraft.selected).length;
+  $('ceLinks').textContent = links ? `ligado a ${links} gruta${links > 1 ? 's' : ''}` : '';
+}
+
+/** A fresh draft (the roughness kept, a new seed). */
+function resetCaveDraft(): void {
+  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  nodeDrag = null;
+  showCaveOptions();
+}
+
+function applyCaveDraft(): void {
+  if (!caveDraft.nodes.length) return;
+  const { cave, replaces } = draftToCave(caveDraft, caveSpace);
+  terrain.applyCave(cave, replaces);
+  hint(replaces.length > (caveDraft.editing ? 1 : 0) ? 'Grutas ligadas numa só' : caveDraft.editing ? 'Gruta alterada' : 'Gruta escavada');
+  resetCaveDraft();
+}
+
+/** The draft node under a canvas point (its handle), or -1. */
+function draftNodeAt(px: number, py: number): number {
+  let best = -1, bestD = 16;
+  caveDraft.nodes.forEach((n, i) => {
+    const s = toScreen(nodeWorld(n, caveSpace));
+    const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
+    if (d < bestD) { best = i; bestD = d; }
+  });
+  return best;
+}
+
+/** A node of another cave under a canvas point (to link to), if any. */
+function otherNodeAt(px: number, py: number): { cave: TerrainCave; node: number } | undefined {
+  let best: { cave: TerrainCave; node: number } | undefined, bestD = 16;
+  for (const cave of terrain.caves) {
+    if (cave === caveDraft.editing) continue;
+    cave.nodes.forEach((n, k) => {
+      if (n.kind === 'path') return;
+      const s = toScreen(caveSpace.toWorld(n.x, n.y, n.z));
+      const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
+      if (d < bestD) { best = { cave, node: k }; bestD = d; }
+    });
+  }
+  return best;
+}
+
+function caveEditDown(px: number, py: number): void {
+  const hit = draftNodeAt(px, py);
+  if (hit >= 0) { caveDraft.selected = hit; nodeDrag = hit; refreshCavePanel(); return; }
+  if (caveDraft.nodes.length) {
+    const other = otherNodeAt(px, py);
+    if (other) {
+      if (linkTo(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
+      refreshCavePanel();
+      return;
+    }
+  }
+  const p = brushAt(px, py);
+  if (!p) return;
+  if (caveMode === 'edit' && !caveDraft.editing) {
+    const cave = terrain.caveAt(p[0], p[2]);
+    if (cave) { caveDraft = caveToDraft(cave, caveSpace); showCaveOptions(); hint('A editar: muda os nós e Aplica'); } else hint('Toca numa gruta para a editar');
+    return;
+  }
+  addNode(caveDraft, p[0], p[2]);
+  showCaveOptions();
+}
+
+/** The draft over the canvas: its tunnels, nodes (by kind, the chosen one marked), links, and the other caves' nodes. */
+function drawDraft(): void {
+  const right = [view[0], view[4], view[8]];
+  const screenOf = (p: [number, number, number], r: number) => {
+    const c = toScreen(p), e = toScreen([p[0] + right[0] * r, p[1] + right[1] * r, p[2] + right[2] * r]);
+    return c ? { c, r: e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 0 } : undefined;
+  };
+  // Other caves' nodes: where a link can go.
+  if (caveDraft.nodes.length || caveMode === 'edit') {
+    for (const cave of terrain.caves) {
+      if (cave === caveDraft.editing) continue;
+      for (const n of cave.nodes) {
+        if (n.kind === 'path') continue;
+        const s = screenOf(caveSpace.toWorld(n.x, n.y, n.z), n.r);
+        if (!s) continue;
+        octx.fillStyle = 'rgba(200, 200, 210, 0.75)';
+        octx.beginPath(); octx.arc(s.c[0], s.c[1], 5, 0, Math.PI * 2); octx.fill();
+      }
+    }
+  }
+  const pts = caveDraft.nodes.map((n) => screenOf(nodeWorld(n, caveSpace), n.r));
+  octx.lineWidth = 2;
+  octx.strokeStyle = 'rgba(255, 170, 60, 0.9)';
+  for (const [a, b] of caveDraft.edges) {
+    const pa = pts[a], pb = pts[b];
+    if (!pa || !pb) continue;
+    octx.beginPath(); octx.moveTo(pa.c[0], pa.c[1]); octx.lineTo(pb.c[0], pb.c[1]); octx.stroke();
+  }
+  octx.setLineDash([6, 5]);
+  octx.strokeStyle = 'rgba(45, 226, 255, 0.95)';
+  for (const l of caveDraft.links) {
+    const pa = pts[l.to], n = l.cave.nodes[l.node];
+    const pb = n && toScreen(caveSpace.toWorld(n.x, n.y, n.z));
+    if (!pa || !pb) continue;
+    octx.beginPath(); octx.moveTo(pa.c[0], pa.c[1]); octx.lineTo(pb[0], pb[1]); octx.stroke();
+  }
+  octx.setLineDash([]);
+  caveDraft.nodes.forEach((n, i) => {
+    const s = pts[i];
+    if (!s) return;
+    const color = KIND_COLORS[n.kind];
+    octx.strokeStyle = color;
+    octx.fillStyle = color + '26';
+    octx.lineWidth = i === caveDraft.selected ? 2.5 : 1.5;
+    octx.beginPath(); octx.arc(s.c[0], s.c[1], Math.max(s.r, 6), 0, Math.PI * 2); octx.fill(); octx.stroke();
+    octx.fillStyle = i === caveDraft.selected ? '#ffd23f' : color;
+    octx.beginPath(); octx.arc(s.c[0], s.c[1], i === caveDraft.selected ? 7 : 5, 0, Math.PI * 2); octx.fill();
+  });
+  overlayDrawn = true;
+}
+
+document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => (b.onclick = () => {
+  setKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
+  refreshCavePanel();
+}));
+$('ceRadius').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.r = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
+$('ceDepth').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.depth = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
+$('ceRough').oninput = (e) => { caveDraft.rough = Number((e.target as HTMLInputElement).value) / 100; refreshCavePanel(); };
+$('ceDelete').onclick = () => { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); };
+$('ceApply').onclick = applyCaveDraft;
+$('ceCancel').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
+$('ceClose').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
 document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
   caveMode = b.dataset.mode as typeof caveMode;
+  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
   document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
   showCaveOptions();
 }));
@@ -488,7 +661,8 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || document.activeElement instanceof HTMLInputElement) return;
   running = e.shiftKey;
   if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
-  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); }
+  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); if (caveEditing() && caveDraft.nodes.length) resetCaveDraft(); }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); }
   if (e.code === 'KeyR' && !walking) { if (grassEdOpen) closeGrassEd(); else openGrassEd(); }
   if (e.code === 'KeyG' && !walking) { if (genOpen) closeGen(); else openGen(); }
 });
@@ -549,6 +723,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (tool === 'stamp') { stampAt(e.clientX, e.clientY); return; }
+  if (caveEditing()) { caveEditDown(e.clientX, e.clientY); return; }
   if (tool === 'pit' && caveMode === 'tunnel') { startTunnel(e.clientX, e.clientY); return; }
   if (tool === 'pit') { pitAt(e.clientX, e.clientY); return; }
   if (tool === 'grow') { growAt(e.clientX, e.clientY); return; }
@@ -589,7 +764,14 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (tunneling) { moveTunnel(e.clientX, e.clientY); return; }
+  if (nodeDrag !== null) {
+    const g = brushAt(e.clientX, e.clientY);
+    const n = caveDraft.nodes[nodeDrag];
+    if (g && n) { n.x = g[0]; n.z = g[2]; }
+    return;
+  }
   if (stroke) { stroke.x = e.clientX; stroke.y = e.clientY; }
+  else if (caveEditing()) terrain.showBrush(null);
   else if (tool !== 'view' && tool !== 'grow' && e.pointerType === 'mouse') {
     const g = brushAt(e.clientX, e.clientY);
     terrain.showBrush(g ?? null, brush.radius);
@@ -621,6 +803,7 @@ const up = (e: PointerEvent) => {
   if (pointers.size < 2) pinch = null;
   if (pointers.size === 0) {
     drag = null;
+    nodeDrag = null;
     endStroke();
     if (e.type === 'pointercancel') cancelRamp(); else { finishRamp(); finishTunnel(); }
     if (e.pointerType !== 'mouse') terrain.showBrush(null);
@@ -645,7 +828,7 @@ function toScreen(p: ArrayLike<number>): [number, number] | undefined {
 }
 
 function drawOverlay(): void {
-  if (!ramping && !tunneling && !overlayDrawn && tool !== 'grow' && !stick) return;
+  if (!ramping && !tunneling && !overlayDrawn && tool !== 'grow' && !stick && !caveEditing()) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(overlay.clientWidth * dpr), h = Math.round(overlay.clientHeight * dpr);
   if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
@@ -655,6 +838,7 @@ function drawOverlay(): void {
   mat4.multiply(viewProj, camera.projectionMatrix, view);
   if (stick) drawStick();
   else if (tool === 'grow' && !walking) drawGrowMarkers();
+  if (caveEditing() && !walking) drawDraft();
   if (tunneling) drawBand(tunneling.from, tunneling.to, Math.min(brush.radius, MAX_PIT), [255, 170, 60]);
   if (ramping) drawBand(ramping.from, ramping.to, brush.radius, [45, 226, 255]);
 }
