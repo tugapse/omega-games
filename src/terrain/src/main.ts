@@ -5,13 +5,14 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { mat4, vec2, vec3, vec4 } from 'gl-matrix';
 import {
   BrushSettings, cachedGroundTexture, Camera, CanvasViewport, ColliderBehaviour, Color, DefaultResourceLoader,
-  DependencyManager, DirectionalLight, Engine, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
+  DependencyManager, DirectionalLight, Engine, PointLight, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
   LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
   RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
-  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour,
+  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave,
   ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
+import { addNode, caveToDraft, CaveDraft, DraftSpace, draftToCave, emptyDraft, linkTo, nodeWorld, removeNode, roofOpens, setKind } from './cave-editor';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -81,8 +82,8 @@ function placeCamera(): void {
     target[0] + Math.cos(pitch) * Math.sin(yaw) * distance,
     target[1] + Math.sin(pitch) * distance,
     target[2] + Math.cos(pitch) * Math.cos(yaw) * distance);
-  // Keep the eye above the ground.
-  const ground = terrain?.heightAt(eye[0], eye[2]);
+  // Keep the eye above the ground (where it would be over a cave's mouth).
+  const ground = terrain?.heightAt(eye[0], eye[2], true);
   if (ground !== undefined && eye[1] < ground + 3) eye[1] = ground + 3;
   camera.transform.setLocalPosition(eye[0], eye[1], eye[2]);
   camera.transform.lookAt(target);
@@ -224,6 +225,14 @@ async function start(): Promise<void> {
   sun.transform.rotate(42, -35, 0);
   sun.castShadows = true;
   scene.addEntity(sun);
+  // The lantern you carry on foot, lit in caves.
+  lantern = new PointLight('Lantern');
+  lantern.color = new Color(1, 0.82, 0.55, 0);
+  lantern.range = 24;
+  lantern.attenuation.constant = 1;
+  lantern.attenuation.linear = 0.07;
+  lantern.attenuation.quadratic = 0.015;
+  scene.addEntity(lantern);
 
   const q = params.get('quality');
   const named: Record<string, RenderQuality> = { low: RenderQuality.Low, medium: RenderQuality.Medium, high: RenderQuality.High };
@@ -269,7 +278,7 @@ async function start(): Promise<void> {
   buildStamps();
   if (!params.has('seed')) await loadLocal();
   saved = signature();
-  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get waterEntity() { return waterEntity; } };
+  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get walker() { return { feet, inCave, underground, lantern: lantern.color.a }; }, get tunneling() { return tunneling; }, get caveDraft() { return caveDraft; }, toScreen: (p: number[]) => toScreen(p), get waterEntity() { return waterEntity; } };
   requestAnimationFrame(frame);
   setTimeout(checkTerrain, 4000);
 }
@@ -299,7 +308,7 @@ function dropBalls(): void {
     if (balls.length >= 30) scene.removeEntity(balls.shift()!);
     const e = new SceneEntity('Ball');
     const x = orbit.target[0] + (Math.random() - 0.5) * 30, z = orbit.target[2] + (Math.random() - 0.5) * 30;
-    const h = terrain.heightAt(x, z) ?? orbit.target[1];
+    const h = terrain.heightAt(x, z, true) ?? orbit.target[1];
     e.transform.setLocalPosition(x, h + 25 + k * 4, z);
     e.transform.setLocalScale(2, 2, 2);
     const m = new LitMaterial();
@@ -326,10 +335,26 @@ function dropBalls(): void {
 }
 
 // ---- Tools ----
-type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'grow' | 'paint' | 'erase';
+type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'pit' | 'grow' | 'paint' | 'erase';
 let tool: Tool = 'view';
 let layer = 0;
 let stampShape: StampShape = 'hill';
+/** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
+let caveMode: 'create' | 'edit' | 'tunnel' | 'pit' | 'fill' = 'create';
+/** The cave being drawn in the editor (Criar, Editar), dug on Aplicar. */
+let caveDraft: CaveDraft = emptyDraft();
+/** The draft node being dragged, if any. */
+let nodeDrag: number | null = null;
+/** How deep a pit goes (m). */
+let pitDepth = 12;
+/** How far a tunnel goes down from its mouth to its end (m; negative goes up). */
+let tunnelDrop = 4;
+/** How rough cave walls are (0 to 1). */
+let caveRough = 0.5;
+/** The tunnel being drawn: from its mouth (or the end it carries on) to the finger. */
+let tunneling: { from: vec3; to: vec3; extend?: { cave: TerrainCave; node: number } } | null = null;
+/** The widest pit (m): wider ones would take long to make. */
+const MAX_PIT = 20;
 /** The terrace brush's step (m). */
 let step = 6;
 /** The most chunks the terrain grows to. */
@@ -348,6 +373,7 @@ const HINTS: Record<Tool, string> = {
   terrace: 'Arrasta para fazer socalcos · Degrau é a altura de cada um',
   stamp: 'Escolhe a forma e toca no terreno · Tamanho é a largura, Força a altura',
   erode: 'Arrasta: a chuva escava ravinas e enche as covas',
+  pit: 'Criar: toca onde fica a entrada e depois onde segue, ajusta no painel e Aplica · Editar: toca numa gruta · Túnel: arrasta · Poço: toca',
   grow: 'Toca num + para juntar um bloco ao terreno (não se anula)',
   paint: 'Escolhe a camada e pinta · dois dedos movem a câmara',
   erase: 'Arrasta para voltar às regras · dois dedos movem a câmara',
@@ -359,6 +385,8 @@ function setTool(t: Tool): void {
   document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('layers').style.display = t === 'paint' ? 'flex' : 'none';
   $('stamps').style.display = t === 'stamp' ? 'flex' : 'none';
+  $('holeModes').style.display = t === 'pit' ? 'flex' : 'none';
+  showCaveOptions();
   $('stepBox').style.display = t === 'terrace' ? 'flex' : 'none';
   hint(HINTS[t]);
   settleGen();
@@ -405,6 +433,190 @@ function buildStamps(): void {
 }
 
 document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)));
+function showCaveOptions(): void {
+  $('depthBox').style.display = tool === 'pit' && caveMode === 'pit' ? 'flex' : 'none';
+  $('dropBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
+  $('roughBox').style.display = tool === 'pit' && (caveMode === 'tunnel' || caveMode === 'pit') ? 'flex' : 'none';
+  // The brush's sliders only where they do something: Tamanho for Túnel and Poço, Força and Dureza not for caves.
+  $('radius').parentElement!.style.display = tool === 'pit' && caveMode !== 'tunnel' && caveMode !== 'pit' ? 'none' : '';
+  for (const id of ['strength', 'hardness']) $(id).parentElement!.style.display = tool === 'pit' ? 'none' : '';
+  $('caveEd').classList.toggle('open', caveEditing() && (caveMode === 'create' || !!caveDraft.editing));
+  refreshCavePanel();
+}
+
+// ---- The cave editor ----
+/** The draft's space: the ground (through holes), and world ↔ terrain. */
+const caveSpace: DraftSpace = {
+  ground: (x, z) => terrain.heightAt(x, z, true) ?? 0,
+  toLocal: (x, y, z) => { const l = terrain.toLocal(vec3.fromValues(x, y, z)); return [l[0], l[1], l[2]]; },
+  toWorld: (x, y, z) => { const w = vec3.transformMat4(vec3.create(), vec3.fromValues(x, y, z), terrain.transform.modelMatrix); return [w[0], w[1], w[2]]; },
+};
+const KIND_COLORS: Record<string, string> = { entrance: '#3ee08f', tunnel: '#ffaa3c', chamber: '#c77dff' };
+
+function caveEditing(): boolean {
+  return tool === 'pit' && (caveMode === 'create' || caveMode === 'edit');
+}
+
+function refreshCavePanel(): void {
+  const n = caveDraft.nodes[caveDraft.selected];
+  $('ceTitle').textContent = `${caveDraft.editing ? 'a editar' : 'nova'} · ${caveDraft.nodes.length} nó${caveDraft.nodes.length === 1 ? '' : 's'}`;
+  $('ceHelp').textContent = !caveDraft.nodes.length
+    ? 'Toca no chão onde fica a entrada.'
+    : 'Toca no chão para juntar um nó ao escolhido · arrasta um nó para o mover · toca num nó cinzento de outra gruta para as ligar.';
+  $('ceNode').style.display = n ? 'flex' : 'none';
+  ($('ceApply') as HTMLButtonElement).disabled = !caveDraft.nodes.length;
+  const rough = $('ceRough') as HTMLInputElement;
+  rough.value = String(Math.round(caveDraft.rough * 100));
+  $('ceRoughOut').textContent = `${rough.value}%`;
+  if (!n) return;
+  $('ceWhich').textContent = `Nó ${caveDraft.selected + 1}`;
+  document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => b.classList.toggle('main', b.dataset.kind === n.kind));
+  const radius = $('ceRadius') as HTMLInputElement, depth = $('ceDepth') as HTMLInputElement;
+  radius.value = String(n.r);
+  $('ceRadiusOut').textContent = `${n.r} m`;
+  depth.value = String(n.depth);
+  depth.disabled = n.kind === 'entrance';
+  $('ceDepthOut').textContent = n.kind === 'entrance' ? 'à superfície' : `${n.depth} m`;
+  $('ceDepthOut').title = roofOpens(n) ? 'O teto abre à superfície' : '';
+  ($('ceDepthOut') as HTMLElement).style.color = roofOpens(n) ? '#ffaa3c' : '';
+  const links = caveDraft.links.filter((l) => l.to === caveDraft.selected).length;
+  $('ceLinks').textContent = links ? `ligado a ${links} gruta${links > 1 ? 's' : ''}` : '';
+}
+
+/** A fresh draft (the roughness kept, a new seed). */
+function resetCaveDraft(): void {
+  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  nodeDrag = null;
+  showCaveOptions();
+}
+
+function applyCaveDraft(): void {
+  if (!caveDraft.nodes.length) return;
+  const { cave, replaces } = draftToCave(caveDraft, caveSpace);
+  terrain.applyCave(cave, replaces);
+  hint(replaces.length > (caveDraft.editing ? 1 : 0) ? 'Grutas ligadas numa só' : caveDraft.editing ? 'Gruta alterada' : 'Gruta escavada');
+  resetCaveDraft();
+}
+
+/** The draft node under a canvas point (its handle), or -1. */
+function draftNodeAt(px: number, py: number): number {
+  let best = -1, bestD = 16;
+  caveDraft.nodes.forEach((n, i) => {
+    const s = toScreen(nodeWorld(n, caveSpace));
+    const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
+    if (d < bestD) { best = i; bestD = d; }
+  });
+  return best;
+}
+
+/** A node of another cave under a canvas point (to link to), if any. */
+function otherNodeAt(px: number, py: number): { cave: TerrainCave; node: number } | undefined {
+  let best: { cave: TerrainCave; node: number } | undefined, bestD = 16;
+  for (const cave of terrain.caves) {
+    if (cave === caveDraft.editing) continue;
+    cave.nodes.forEach((n, k) => {
+      if (n.kind === 'path') return;
+      const s = toScreen(caveSpace.toWorld(n.x, n.y, n.z));
+      const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
+      if (d < bestD) { best = { cave, node: k }; bestD = d; }
+    });
+  }
+  return best;
+}
+
+function caveEditDown(px: number, py: number): void {
+  const hit = draftNodeAt(px, py);
+  if (hit >= 0) { caveDraft.selected = hit; nodeDrag = hit; refreshCavePanel(); return; }
+  if (caveDraft.nodes.length) {
+    const other = otherNodeAt(px, py);
+    if (other) {
+      if (linkTo(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
+      refreshCavePanel();
+      return;
+    }
+  }
+  const p = brushAt(px, py);
+  if (!p) return;
+  if (caveMode === 'edit' && !caveDraft.editing) {
+    const cave = terrain.caveAt(p[0], p[2]);
+    if (cave) { caveDraft = caveToDraft(cave, caveSpace); showCaveOptions(); hint('A editar: muda os nós e Aplica'); } else hint('Toca numa gruta para a editar');
+    return;
+  }
+  addNode(caveDraft, p[0], p[2]);
+  showCaveOptions();
+}
+
+/** The draft over the canvas: its tunnels, nodes (by kind, the chosen one marked), links, and the other caves' nodes. */
+function drawDraft(): void {
+  const right = [view[0], view[4], view[8]];
+  const screenOf = (p: [number, number, number], r: number) => {
+    const c = toScreen(p), e = toScreen([p[0] + right[0] * r, p[1] + right[1] * r, p[2] + right[2] * r]);
+    return c ? { c, r: e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 0 } : undefined;
+  };
+  // Other caves' nodes: where a link can go.
+  if (caveDraft.nodes.length || caveMode === 'edit') {
+    for (const cave of terrain.caves) {
+      if (cave === caveDraft.editing) continue;
+      for (const n of cave.nodes) {
+        if (n.kind === 'path') continue;
+        const s = screenOf(caveSpace.toWorld(n.x, n.y, n.z), n.r);
+        if (!s) continue;
+        octx.fillStyle = 'rgba(200, 200, 210, 0.75)';
+        octx.beginPath(); octx.arc(s.c[0], s.c[1], 5, 0, Math.PI * 2); octx.fill();
+      }
+    }
+  }
+  const pts = caveDraft.nodes.map((n) => screenOf(nodeWorld(n, caveSpace), n.r));
+  octx.lineWidth = 2;
+  octx.strokeStyle = 'rgba(255, 170, 60, 0.9)';
+  for (const [a, b] of caveDraft.edges) {
+    const pa = pts[a], pb = pts[b];
+    if (!pa || !pb) continue;
+    octx.beginPath(); octx.moveTo(pa.c[0], pa.c[1]); octx.lineTo(pb.c[0], pb.c[1]); octx.stroke();
+  }
+  octx.setLineDash([6, 5]);
+  octx.strokeStyle = 'rgba(45, 226, 255, 0.95)';
+  for (const l of caveDraft.links) {
+    const pa = pts[l.to], n = l.cave.nodes[l.node];
+    const pb = n && toScreen(caveSpace.toWorld(n.x, n.y, n.z));
+    if (!pa || !pb) continue;
+    octx.beginPath(); octx.moveTo(pa.c[0], pa.c[1]); octx.lineTo(pb[0], pb[1]); octx.stroke();
+  }
+  octx.setLineDash([]);
+  caveDraft.nodes.forEach((n, i) => {
+    const s = pts[i];
+    if (!s) return;
+    const color = KIND_COLORS[n.kind];
+    octx.strokeStyle = color;
+    octx.fillStyle = color + '26';
+    octx.lineWidth = i === caveDraft.selected ? 2.5 : 1.5;
+    octx.beginPath(); octx.arc(s.c[0], s.c[1], Math.max(s.r, 6), 0, Math.PI * 2); octx.fill(); octx.stroke();
+    octx.fillStyle = i === caveDraft.selected ? '#ffd23f' : color;
+    octx.beginPath(); octx.arc(s.c[0], s.c[1], i === caveDraft.selected ? 7 : 5, 0, Math.PI * 2); octx.fill();
+  });
+  overlayDrawn = true;
+}
+
+document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => (b.onclick = () => {
+  setKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
+  refreshCavePanel();
+}));
+$('ceRadius').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.r = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
+$('ceDepth').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.depth = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
+$('ceRough').oninput = (e) => { caveDraft.rough = Number((e.target as HTMLInputElement).value) / 100; refreshCavePanel(); };
+$('ceDelete').onclick = () => { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); };
+$('ceApply').onclick = applyCaveDraft;
+$('ceCancel').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
+$('ceClose').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
+document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
+  caveMode = b.dataset.mode as typeof caveMode;
+  caveDraft = emptyDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
+  showCaveOptions();
+}));
+$('pitDepth').oninput = (e) => (pitDepth = Number((e.target as HTMLInputElement).value));
+$('tunnelDrop').oninput = (e) => (tunnelDrop = Number((e.target as HTMLInputElement).value));
+$('caveRough').oninput = (e) => (caveRough = Number((e.target as HTMLInputElement).value) / 100);
 $('radius').oninput = (e) => (brush.radius = Number((e.target as HTMLInputElement).value));
 $('strength').oninput = (e) => (brush.strength = Number((e.target as HTMLInputElement).value) / 100);
 $('hardness').oninput = (e) => (brush.hardness = Number((e.target as HTMLInputElement).value) / 100);
@@ -460,7 +672,8 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || document.activeElement instanceof HTMLInputElement) return;
   running = e.shiftKey;
   if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
-  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); }
+  if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); if (caveEditing() && caveDraft.nodes.length) resetCaveDraft(); }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { removeNode(caveDraft, caveDraft.selected); showCaveOptions(); }
   if (e.code === 'KeyR' && !walking) { if (grassEdOpen) closeGrassEd(); else openGrassEd(); }
   if (e.code === 'KeyG' && !walking) { if (genOpen) closeGen(); else openGen(); }
 });
@@ -481,7 +694,8 @@ let lastTap = { time: 0, x: 0, y: 0 };
 /** The ground point under a canvas point, if any. */
 function brushAt(x: number, y: number): vec3 | undefined {
   const { origin, dir } = rayAt(x, y);
-  return terrain.raycast(origin, dir, 3000);
+  // The pit tool aims at the ground a hole would have, to fill a pit there.
+  return terrain.raycast(origin, dir, 3000, tool === 'pit');
 }
 
 function pinchOf(): { d: number; a: number; mid: [number, number] } {
@@ -520,6 +734,9 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (tool === 'stamp') { stampAt(e.clientX, e.clientY); return; }
+  if (caveEditing()) { caveEditDown(e.clientX, e.clientY); return; }
+  if (tool === 'pit' && caveMode === 'tunnel') { startTunnel(e.clientX, e.clientY); return; }
+  if (tool === 'pit') { pitAt(e.clientX, e.clientY); return; }
   if (tool === 'grow') { growAt(e.clientX, e.clientY); return; }
   const p = brushAt(e.clientX, e.clientY);
   stroke = { x: e.clientX, y: e.clientY, target: p?.[1] };
@@ -557,7 +774,15 @@ canvas.addEventListener('pointermove', (e) => {
     hint(`Rampa: ${Math.round(len)} m · ${Math.round(deg)}°`);
     return;
   }
+  if (tunneling) { moveTunnel(e.clientX, e.clientY); return; }
+  if (nodeDrag !== null) {
+    const g = brushAt(e.clientX, e.clientY);
+    const n = caveDraft.nodes[nodeDrag];
+    if (g && n) { n.x = g[0]; n.z = g[2]; }
+    return;
+  }
   if (stroke) { stroke.x = e.clientX; stroke.y = e.clientY; }
+  else if (caveEditing()) terrain.showBrush(null);
   else if (tool !== 'view' && tool !== 'grow' && e.pointerType === 'mouse') {
     const g = brushAt(e.clientX, e.clientY);
     terrain.showBrush(g ?? null, brush.radius);
@@ -580,6 +805,7 @@ function finishRamp(): void {
 
 function cancelRamp(): void {
   ramping = null;
+  tunneling = null;
 }
 
 const up = (e: PointerEvent) => {
@@ -588,8 +814,9 @@ const up = (e: PointerEvent) => {
   if (pointers.size < 2) pinch = null;
   if (pointers.size === 0) {
     drag = null;
+    nodeDrag = null;
     endStroke();
-    if (e.type === 'pointercancel') cancelRamp(); else finishRamp();
+    if (e.type === 'pointercancel') cancelRamp(); else { finishRamp(); finishTunnel(); }
     if (e.pointerType !== 'mouse') terrain.showBrush(null);
   }
 };
@@ -612,7 +839,7 @@ function toScreen(p: ArrayLike<number>): [number, number] | undefined {
 }
 
 function drawOverlay(): void {
-  if (!ramping && !overlayDrawn && tool !== 'grow' && !stick) return;
+  if (!ramping && !tunneling && !overlayDrawn && tool !== 'grow' && !stick && !caveEditing()) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(overlay.clientWidth * dpr), h = Math.round(overlay.clientHeight * dpr);
   if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
@@ -622,11 +849,16 @@ function drawOverlay(): void {
   mat4.multiply(viewProj, camera.projectionMatrix, view);
   if (stick) drawStick();
   else if (tool === 'grow' && !walking) drawGrowMarkers();
-  if (!ramping) return;
-  const { from: a, to: b } = ramping;
+  if (caveEditing() && !walking) drawDraft();
+  if (tunneling) drawBand(tunneling.from, tunneling.to, Math.min(brush.radius, MAX_PIT), [255, 170, 60]);
+  if (ramping) drawBand(ramping.from, ramping.to, brush.radius, [45, 226, 255]);
+}
+
+/** A band `half` wide either side of a line between two world points, with its ends marked. */
+function drawBand(a: vec3, b: vec3, half: number, rgb: [number, number, number]): void {
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
   if (len < 1) return;
-  const px = -dz / len * brush.radius, pz = dx / len * brush.radius;
+  const px = -dz / len * half, pz = dx / len * half;
   const corners = [
     [a[0] + px, a[1], a[2] + pz], [b[0] + px, b[1], b[2] + pz],
     [b[0] - px, b[1], b[2] - pz], [a[0] - px, a[1], a[2] - pz],
@@ -636,9 +868,9 @@ function drawOverlay(): void {
   octx.beginPath();
   corners.forEach((c, k) => (k ? octx.lineTo(c![0], c![1]) : octx.moveTo(c![0], c![1])));
   octx.closePath();
-  octx.fillStyle = 'rgba(45, 226, 255, 0.18)';
+  octx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.18)`;
   octx.fill();
-  octx.strokeStyle = 'rgba(45, 226, 255, 0.9)';
+  octx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.9)`;
   octx.lineWidth = 1.5;
   octx.stroke();
   octx.setLineDash([6, 5]);
@@ -670,13 +902,58 @@ function applyTool(dt: number): void {
 
 // The orbit's target follows the ground under it.
 function followGround(dt: number): void {
-  const h = terrain.heightAt(orbit.target[0], orbit.target[2]) ?? 0;
+  // Over a cave's mouth: the ground around it, so the camera does not jump.
+  const h = terrain.heightAt(orbit.target[0], orbit.target[2], true) ?? 0;
   orbit.target[1] += (h - orbit.target[1]) * Math.min(1, dt * 3);
 }
 
 // ---- Stamps and growing: one tap ----
 
 /** A stamp under a canvas point (one undo step). */
+/** Where the canvas point meets the ground: a pit, or the cave there filled. */
+function pitAt(px: number, py: number): void {
+  const p = brushAt(px, py);
+  if (!p) return;
+  if (caveMode === 'fill') {
+    const cave = terrain.caveAt(p[0], p[2]);
+    if (cave) terrain.removeCave(cave); else hint('Aqui não há gruta para tapar');
+    return;
+  }
+  terrain.addPit(p, Math.min(brush.radius, MAX_PIT), pitDepth, caveRough, Math.floor(Math.random() * 1e6));
+  if (brush.radius > MAX_PIT) hint(`Grutas até ${MAX_PIT} m de largura`);
+}
+
+/** Starts drawing a tunnel: from the end of one under the finger (to carry it on), or a new mouth there. */
+function startTunnel(px: number, py: number): void {
+  const p = brushAt(px, py);
+  if (!p) return;
+  const end = terrain.caveEndAt(p[0], p[2]);
+  tunneling = end ? { from: end.point, to: vec3.clone(p), extend: { cave: end.cave, node: end.node } } : { from: p, to: vec3.clone(p) };
+  if (end) hint('A continuar o túnel: arrasta até onde segue');
+}
+
+/** Where the tunnel being drawn ends: under the finger, its drop below where it starts. */
+function moveTunnel(px: number, py: number): void {
+  if (!tunneling) return;
+  const g = brushAt(px, py);
+  if (g) vec3.set(tunneling.to, g[0], tunneling.from[1] - tunnelDrop, g[2]);
+  terrain.showBrush(g ?? null, Math.min(brush.radius, MAX_PIT));
+  const len = Math.hypot(tunneling.to[0] - tunneling.from[0], tunneling.to[2] - tunneling.from[2]);
+  hint(`Túnel: ${Math.round(len)} m · ${tunnelDrop >= 0 ? 'desce' : 'sobe'} ${Math.abs(tunnelDrop)} m`);
+}
+
+/** Digs the tunnel drawn, if it is long enough. */
+function finishTunnel(): void {
+  if (!tunneling) return;
+  const { from, to, extend } = tunneling;
+  tunneling = null;
+  if (Math.hypot(to[0] - from[0], to[2] - from[2]) < 2) { hint('Arrasta da boca até onde o túnel acaba'); return; }
+  const r = Math.min(brush.radius, MAX_PIT);
+  if (extend) terrain.extendCave(extend.cave, extend.node, to, r);
+  else terrain.addTunnel(from, to, r, caveRough, Math.floor(Math.random() * 1e6));
+  if (brush.radius > MAX_PIT) hint(`Grutas até ${MAX_PIT} m de largura`);
+}
+
 function stampAt(px: number, py: number): void {
   const p = brushAt(px, py);
   if (!p) return;
@@ -819,11 +1096,11 @@ let saved = '', saveAt = 0;
 function signature(): string {
   let v = 0;
   for (const c of terrain.grid.all()) v += c.heightVersion * 3 + c.splatVersion * 7 + c.cx * 101 + c.cz * 13;
-  return `${terrain.grid.count}:${v}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}:${JSON.stringify(grassApplied)}`;
+  return `${terrain.grid.count}:${v}:${JSON.stringify(terrain.caves)}:${gen.seed}:${water.on}:${water.level}:${trees.on}:${trees.density}:${grassState.on}:${grassState.density}:${JSON.stringify(grassApplied)}`;
 }
 
 function worldNow(): SavedWorld {
-  return { v: 1, seed: gen.seed, gen: { ...gen, area: genArea }, water: { ...water }, trees: { on: trees.on, density: trees.density }, grass: { ...grassState }, chunks: terrain.saveChunks() };
+  return { v: 1, seed: gen.seed, gen: { ...gen, area: genArea }, water: { ...water }, trees: { on: trees.on, density: trees.density }, grass: { ...grassState }, chunks: terrain.saveChunks(), caves: terrain.caves.length ? terrain.saveCaves() : undefined };
 }
 
 /** Saves 1.5 s after the last change (not during a stroke). */
@@ -862,6 +1139,7 @@ function loadWorld(w: SavedWorld): void {
   endStroke();
   cancelRamp();
   terrain.loadChunks(w.chunks);
+  terrain.loadCaves(w.caves);
   terrain.sync();
   terrain.history.clear();
   const { area, ...settings } = w.gen ?? { ...GEN_DEFAULT, seed: w.seed, area: { x0: 0, z0: 0, x1: 384, z1: 384 } };
@@ -888,6 +1166,7 @@ function resetAll(): void {
   genImage = null;
   makeRelief();
   terrain.clearPainting();
+  terrain.loadCaves([]);
   terrain.history.clear();
   terrain.sync();
   setWater(false, 0);
@@ -919,6 +1198,18 @@ async function importFile(f: File): Promise<void> {
 // ---- Andar: on foot, at eye height ----
 let walking = false, running = false, walkPitch = 0;
 const EYE = 1.7, WALK = 5, RUN = 16;
+/**
+ * In caves the walker follows the colliders (the ground with its holes and
+ * the caves' meshes) instead of the ground's height: `feet` is where they
+ * stand (NaN until placed), falling at `fall` m/s when the floor drops away.
+ */
+let feet = NaN, fall = 0, walkTime = 0;
+const walkFrom: [number, number] = [0, 0];
+/** How high a step up can be (m), the walker's radius against cave walls (m), and how fast they fall. */
+const STEP = 0.7, BODY = 0.6, GRAVITY = 20;
+/** Whether the walker is in a cave (over a mouth or under the ground), and deep enough for the lantern. */
+let inCave = false, underground = false;
+let lantern: PointLight;
 /** The touch stick (left part of the screen) and the finger looking around. */
 let stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null;
 let looking: { id: number; x: number; y: number } | null = null;
@@ -934,23 +1225,90 @@ function setWalking(on: boolean): void {
   cancelRamp();
   terrain.showBrush(null);
   glide = null;
+  feet = NaN;
+  fall = 0;
+  inCave = underground = false;
   if (on) {
     walkPitch = -0.08;
     hint('Arrasta para olhar · WASD (Shift corre) ou o lado esquerdo do ecrã para andar · Esc sai');
   } else {
     orbit.distance = 70;
     orbit.pitch = 0.35;
+    lantern.color.a = 0;
+    if (waterEntity) waterEntity.show = true;
     hint(HINTS[tool]);
+  }
+}
+
+/** The first collider straight below a point (balls aside), or undefined. */
+function floorBelow(x: number, y: number, z: number): number | undefined {
+  let from = y;
+  for (let k = 0; k < 4; k++) {
+    const hit = world?.raycast(vec3.fromValues(x, from, z), vec3.fromValues(0, -1, 0), 400);
+    if (!hit) return undefined;
+    if (hit.entity.name !== 'Ball') return hit.point[1];
+    from = hit.point[1] - 0.05;
+  }
+  return undefined;
+}
+
+/** Keeps a move from (walkFrom) to the target out of cave walls: it slides along them. */
+function slideOnCaveWalls(t: vec3): void {
+  for (let pass = 0; pass < 2; pass++) {
+    const dx = t[0] - walkFrom[0], dz = t[2] - walkFrom[1], len = Math.hypot(dx, dz);
+    if (len < 1e-5) return;
+    const dir = vec3.fromValues(dx / len, 0, dz / len);
+    let blocked = false;
+    for (const h of [0.5, 1.5]) {
+      const hit = world?.raycast(vec3.fromValues(walkFrom[0], feet + h, walkFrom[1]), dir, len + BODY);
+      if (!hit || hit.entity.name !== 'Cave') continue;
+      const n = vec3.clone(hit.normal);
+      if (vec3.dot(n, dir) > 0) vec3.negate(n, n);
+      if (Math.abs(n[1]) > 0.7) continue; // a floor or roof, not a wall
+      const nl = Math.hypot(n[0], n[2]) || 1, ux = n[0] / nl, uz = n[2] / nl;
+      // Only as far as the wall, less the body, then along it.
+      const into = dx * ux + dz * uz;
+      t[0] = walkFrom[0] + dx - into * ux + ux * 0.01;
+      t[2] = walkFrom[1] + dz - into * uz + uz * 0.01;
+      blocked = true;
+      break;
+    }
+    if (!blocked) return;
   }
 }
 
 function placeWalker(): void {
   const t = orbit.target;
-  if (trees.on) vegetation?.pushOut(t, 0.35);
-  let ground = terrain?.heightAt(t[0], t[2]) ?? t[1];
-  // In the water you swim: the eyes stay above the surface.
-  if (water.on) ground = Math.max(ground, water.level - 1.2);
+  const now = performance.now();
+  const dt = walkTime ? Math.min((now - walkTime) / 1000, 0.1) : 0;
+  walkTime = now;
+  if (trees.on && !inCave) vegetation?.pushOut(t, 0.35);
+  const surface = terrain?.heightAt(t[0], t[2]);
+  const below = terrain?.heightAt(t[0], t[2], true) ?? t[1];
+  if (!Number.isFinite(feet)) feet = surface ?? below;
+  // Over a mouth, or below the ground: the colliders hold the walker.
+  inCave = surface === undefined || feet < below - 1;
+  let ground: number;
+  if (inCave) {
+    slideOnCaveWalls(t);
+    const floor = floorBelow(t[0], feet + STEP, t[2]);
+    if (floor === undefined) ground = feet;
+    else if (floor >= feet - 0.05) { ground = floor; fall = 0; }
+    else { fall += GRAVITY * dt; ground = Math.max(floor, feet - fall * dt); }
+  } else {
+    ground = surface ?? below;
+    fall = 0;
+  }
+  // In the water you swim, the eyes above the surface (not in a cave, which keeps it out).
+  if (water.on && !inCave) ground = Math.max(ground, water.level - 1.2);
+  feet = ground;
+  walkFrom[0] = t[0]; walkFrom[1] = t[2];
+  underground = inCave && feet < (terrain?.heightAt(t[0], t[2], true) ?? feet) - 1.5;
+  if (waterEntity) waterEntity.show = !underground;
+  lantern.color.a += ((underground ? 1.3 : 0) - lantern.color.a) * Math.min(1, dt * 4);
   vec3.set(eye, t[0], ground + EYE, t[2]);
+  // A little above and behind the eyes, so a wall right beside them is not glaring.
+  lantern.transform.setLocalPosition(eye[0] + Math.sin(orbit.yaw) * 0.6, eye[1] + 0.3, eye[2] + Math.cos(orbit.yaw) * 0.6);
   const cp = Math.cos(walkPitch);
   const at = vec3.fromValues(eye[0] - Math.sin(orbit.yaw) * cp, eye[1] + Math.sin(walkPitch), eye[2] - Math.cos(orbit.yaw) * cp);
   camera.transform.setLocalPosition(eye[0], eye[1], eye[2]);

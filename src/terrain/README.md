@@ -29,7 +29,7 @@ rules, Rapier colliders, undo, LOD, and a toolbox built on top of it.
 </tr>
 <tr>
 <td><img src="media/grow.jpg" alt="The terrain from above with green squares and plus signs around its edge"><br><b>Aumentar</b>: a + on every free side; a new chunk carries the relief on and bends to meet what you sculpted.</td>
-<td><img src="media/walk.jpg" alt="A grassy slope seen at eye height"><br><b>Andar</b>: on foot at eye height (WASD, a touch stick on phones); in the water you swim.</td>
+<td><img src="media/walk.jpg" alt="A grassy slope seen at eye height"><br><b>Andar</b>: on foot at eye height (WASD, a touch stick on phones); in the water you swim; caves you walk into, their walls stop you, and a lantern lights them.</td>
 <td><img src="media/phone.jpg" alt="The demo on a phone, the stamp shapes over the toolbar" height="260"><br>The same on a phone: one finger works the tool, two move the camera.</td>
 </tr>
 </table>
@@ -135,6 +135,7 @@ work on an image too.
 | ≣ **Socalcos** | pulls the slope into flat steps | **Degrau** (2–20 m) |
 | ◉ **Carimbo** | Monte, Cratera, Planalto or Vulcão, in one tap | Tamanho = width, Força = height (up to 40 m) |
 | ☂ **Erosão** | hydraulic erosion under the brush | Tamanho, Força, Dureza |
+| ◎ **Gruta** | **Criar**: a cave editor. Tap the ground for the entrance, then where it goes; each tap adds a node joined to the chosen one. In the panel, each node is an Entrada, Túnel or Câmara with its Raio and Profundidade. Drag a node to move it; tap a grey node of another cave to link them. **Aplicar** digs it (joined caves become one); tunnels follow the ground and wind a little. **Editar**: tap a cave to change it. **Túnel**: drag like the ramp (**Descida**). **Poço**: tap (**Fundo**). **Tapar** fills the cave you tap | Tamanho = width for Túnel and Poço (up to 20 m), **Irregular** |
 | ⊞ **Aumentar** | adds a chunk on a free side (not undone) | |
 | ✎ **Pintar** / ⌫ **Apagar** | paints a layer over the rules, or fades the painting back to them | the layer, Tamanho, Força |
 

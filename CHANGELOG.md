@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Omega Terreno: ◎ Gruta digs caves. Drag a tunnel like a ramp, from its mouth to where it ends, dropping by Descida; a drag from a tunnel's end carries it on. Tap for a pit (Poço, Fundo), or Tapar to fill one. Caves have rough rock walls (Irregular), a flat earth floor, darker deeper, a round mouth and a collider. They are undone like strokes and saved with the world (omega-game-engine, Unreleased).
+- Omega Terreno: a cave editor (◎ Gruta → Criar / Editar). Caves are drawn node by node (Entrada, Túnel, Câmara, each with a radius and depth) in a panel and dug on Aplicar. Tunnels follow the ground with rock over their roof and wind a little; caves link into one; a dug cave can be edited again.
+- Omega Terreno: on foot (🚶 Andar) you walk into caves. In a cave, the colliders hold you (floors, falls, walls you slide along), a lantern lights up underground, the water stays out, and the sky's light fades deeper in. Cave mouths are no longer round: they get bumps, as the walls do.
 - Omega Terreno: a grass editor (☰, R or ✎): kinds of grass with their shape and colours, mixed in patches, saved with the terrain.
 - Omega Terreno: grass (🌱 Relva, a density) near the camera, swaying in the wind, where the grass layer is; trees drawn as instances (omega-game-engine 6.2.0).
 - Omega Terreno uses the engine's terrain tools and vegetation (omega-game-engine 6.1.0): its own ramp, brushes, growing, relief and trees moved there; trees now grow where the grass layer is, by the rules or the painting.
