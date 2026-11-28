@@ -326,10 +326,12 @@ function dropBalls(): void {
 }
 
 // ---- Tools ----
-type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'grow' | 'paint' | 'erase';
+type Tool = 'view' | SculptTool | 'ramp' | 'terrace' | 'stamp' | 'erode' | 'hole' | 'grow' | 'paint' | 'erase';
 let tool: Tool = 'view';
 let layer = 0;
 let stampShape: StampShape = 'hill';
+/** The hole tool fills holes instead of cutting them. */
+let fillHoles = false;
 /** The terrace brush's step (m). */
 let step = 6;
 /** The most chunks the terrain grows to. */
@@ -348,6 +350,7 @@ const HINTS: Record<Tool, string> = {
   terrace: 'Arrasta para fazer socalcos · Degrau é a altura de cada um',
   stamp: 'Escolhe a forma e toca no terreno · Tamanho é a largura, Força a altura',
   erode: 'Arrasta: a chuva escava ravinas e enche as covas',
+  hole: 'Arrasta para abrir buracos no chão (onde nascerão grutas) · Tapar fecha-os',
   grow: 'Toca num + para juntar um bloco ao terreno (não se anula)',
   paint: 'Escolhe a camada e pinta · dois dedos movem a câmara',
   erase: 'Arrasta para voltar às regras · dois dedos movem a câmara',
@@ -359,6 +362,7 @@ function setTool(t: Tool): void {
   document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('layers').style.display = t === 'paint' ? 'flex' : 'none';
   $('stamps').style.display = t === 'stamp' ? 'flex' : 'none';
+  $('holeModes').style.display = t === 'hole' ? 'flex' : 'none';
   $('stepBox').style.display = t === 'terrace' ? 'flex' : 'none';
   hint(HINTS[t]);
   settleGen();
@@ -405,6 +409,10 @@ function buildStamps(): void {
 }
 
 document.querySelectorAll<HTMLButtonElement>('#tools button').forEach((b) => (b.onclick = () => setTool(b.dataset.tool as Tool)));
+document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
+  fillHoles = b.dataset.fill === '1';
+  document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
+}));
 $('radius').oninput = (e) => (brush.radius = Number((e.target as HTMLInputElement).value));
 $('strength').oninput = (e) => (brush.strength = Number((e.target as HTMLInputElement).value) / 100);
 $('hardness').oninput = (e) => (brush.hardness = Number((e.target as HTMLInputElement).value) / 100);
@@ -481,7 +489,8 @@ let lastTap = { time: 0, x: 0, y: 0 };
 /** The ground point under a canvas point, if any. */
 function brushAt(x: number, y: number): vec3 | undefined {
   const { origin, dir } = rayAt(x, y);
-  return terrain.raycast(origin, dir, 3000);
+  // The hole tool aims at the ground a hole would have, to fill it or cut on.
+  return terrain.raycast(origin, dir, 3000, tool === 'hole');
 }
 
 function pinchOf(): { d: number; a: number; mid: [number, number] } {
@@ -523,7 +532,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (tool === 'grow') { growAt(e.clientX, e.clientY); return; }
   const p = brushAt(e.clientX, e.clientY);
   stroke = { x: e.clientX, y: e.clientY, target: p?.[1] };
-  terrain.beginStroke(tool === 'paint' || tool === 'erase' ? 'splat' : 'heights');
+  terrain.beginStroke(tool === 'paint' || tool === 'erase' ? 'splat' : tool === 'hole' ? 'holes' : 'heights');
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -663,6 +672,7 @@ function applyTool(dt: number): void {
   if (tool === 'paint') terrain.paintAt(layer, p, brush, dt);
   else if (tool === 'erase') terrain.paintAt(0, p, brush, dt, true);
   else if (tool === 'terrace') terrain.terraceAt(p, brush, dt, step);
+  else if (tool === 'hole') terrain.holesAt(p, brush.radius, fillHoles);
   else if (tool === 'erode') terrain.erodeAt(p, brush, dt); else if (tool === 'raise' || tool === 'lower' || tool === 'smooth' || tool === 'flatten' || tool === 'noise') {
     terrain.sculptAt(tool, p, brush, dt, stroke.target);
   }
