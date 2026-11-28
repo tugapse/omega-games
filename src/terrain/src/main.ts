@@ -5,7 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { mat4, vec2, vec3, vec4 } from 'gl-matrix';
 import {
   BrushSettings, cachedGroundTexture, Camera, CanvasViewport, ColliderBehaviour, Color, DefaultResourceLoader,
-  DependencyManager, DirectionalLight, Engine, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
+  DependencyManager, DirectionalLight, Engine, PointLight, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
   LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
   RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
   RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave,
@@ -225,6 +225,14 @@ async function start(): Promise<void> {
   sun.transform.rotate(42, -35, 0);
   sun.castShadows = true;
   scene.addEntity(sun);
+  // The lantern you carry on foot, lit in caves.
+  lantern = new PointLight('Lantern');
+  lantern.color = new Color(1, 0.82, 0.55, 0);
+  lantern.range = 24;
+  lantern.attenuation.constant = 1;
+  lantern.attenuation.linear = 0.07;
+  lantern.attenuation.quadratic = 0.015;
+  scene.addEntity(lantern);
 
   const q = params.get('quality');
   const named: Record<string, RenderQuality> = { low: RenderQuality.Low, medium: RenderQuality.Medium, high: RenderQuality.High };
@@ -270,7 +278,7 @@ async function start(): Promise<void> {
   buildStamps();
   if (!params.has('seed')) await loadLocal();
   saved = signature();
-  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get tunneling() { return tunneling; }, get caveDraft() { return caveDraft; }, toScreen: (p: number[]) => toScreen(p), get waterEntity() { return waterEntity; } };
+  (window as any).terrainDemo = { scene, terrain, orbit, camera, brushAt, dropBalls, balls, brush, get vegetation() { return vegetation; }, setTool, setWalking, setWater, growAt, worldNow, loadWorld, water, openGen, closeGen, openHeightImage, get gen() { return gen; }, get walking() { return walking; }, get walker() { return { feet, inCave, underground, lantern: lantern.color.a }; }, get tunneling() { return tunneling; }, get caveDraft() { return caveDraft; }, toScreen: (p: number[]) => toScreen(p), get waterEntity() { return waterEntity; } };
   requestAnimationFrame(frame);
   setTimeout(checkTerrain, 4000);
 }
@@ -429,6 +437,9 @@ function showCaveOptions(): void {
   $('depthBox').style.display = tool === 'pit' && caveMode === 'pit' ? 'flex' : 'none';
   $('dropBox').style.display = tool === 'pit' && caveMode === 'tunnel' ? 'flex' : 'none';
   $('roughBox').style.display = tool === 'pit' && (caveMode === 'tunnel' || caveMode === 'pit') ? 'flex' : 'none';
+  // The brush's sliders only where they do something: Tamanho for Túnel and Poço, Força and Dureza not for caves.
+  $('radius').parentElement!.style.display = tool === 'pit' && caveMode !== 'tunnel' && caveMode !== 'pit' ? 'none' : '';
+  for (const id of ['strength', 'hardness']) $(id).parentElement!.style.display = tool === 'pit' ? 'none' : '';
   $('caveEd').classList.toggle('open', caveEditing() && (caveMode === 'create' || !!caveDraft.editing));
   refreshCavePanel();
 }
@@ -1187,6 +1198,18 @@ async function importFile(f: File): Promise<void> {
 // ---- Andar: on foot, at eye height ----
 let walking = false, running = false, walkPitch = 0;
 const EYE = 1.7, WALK = 5, RUN = 16;
+/**
+ * In caves the walker follows the colliders (the ground with its holes and
+ * the caves' meshes) instead of the ground's height: `feet` is where they
+ * stand (NaN until placed), falling at `fall` m/s when the floor drops away.
+ */
+let feet = NaN, fall = 0, walkTime = 0;
+const walkFrom: [number, number] = [0, 0];
+/** How high a step up can be (m), the walker's radius against cave walls (m), and how fast they fall. */
+const STEP = 0.7, BODY = 0.6, GRAVITY = 20;
+/** Whether the walker is in a cave (over a mouth or under the ground), and deep enough for the lantern. */
+let inCave = false, underground = false;
+let lantern: PointLight;
 /** The touch stick (left part of the screen) and the finger looking around. */
 let stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null;
 let looking: { id: number; x: number; y: number } | null = null;
@@ -1202,23 +1225,90 @@ function setWalking(on: boolean): void {
   cancelRamp();
   terrain.showBrush(null);
   glide = null;
+  feet = NaN;
+  fall = 0;
+  inCave = underground = false;
   if (on) {
     walkPitch = -0.08;
     hint('Arrasta para olhar · WASD (Shift corre) ou o lado esquerdo do ecrã para andar · Esc sai');
   } else {
     orbit.distance = 70;
     orbit.pitch = 0.35;
+    lantern.color.a = 0;
+    if (waterEntity) waterEntity.show = true;
     hint(HINTS[tool]);
+  }
+}
+
+/** The first collider straight below a point (balls aside), or undefined. */
+function floorBelow(x: number, y: number, z: number): number | undefined {
+  let from = y;
+  for (let k = 0; k < 4; k++) {
+    const hit = world?.raycast(vec3.fromValues(x, from, z), vec3.fromValues(0, -1, 0), 400);
+    if (!hit) return undefined;
+    if (hit.entity.name !== 'Ball') return hit.point[1];
+    from = hit.point[1] - 0.05;
+  }
+  return undefined;
+}
+
+/** Keeps a move from (walkFrom) to the target out of cave walls: it slides along them. */
+function slideOnCaveWalls(t: vec3): void {
+  for (let pass = 0; pass < 2; pass++) {
+    const dx = t[0] - walkFrom[0], dz = t[2] - walkFrom[1], len = Math.hypot(dx, dz);
+    if (len < 1e-5) return;
+    const dir = vec3.fromValues(dx / len, 0, dz / len);
+    let blocked = false;
+    for (const h of [0.5, 1.5]) {
+      const hit = world?.raycast(vec3.fromValues(walkFrom[0], feet + h, walkFrom[1]), dir, len + BODY);
+      if (!hit || hit.entity.name !== 'Cave') continue;
+      const n = vec3.clone(hit.normal);
+      if (vec3.dot(n, dir) > 0) vec3.negate(n, n);
+      if (Math.abs(n[1]) > 0.7) continue; // a floor or roof, not a wall
+      const nl = Math.hypot(n[0], n[2]) || 1, ux = n[0] / nl, uz = n[2] / nl;
+      // Only as far as the wall, less the body, then along it.
+      const into = dx * ux + dz * uz;
+      t[0] = walkFrom[0] + dx - into * ux + ux * 0.01;
+      t[2] = walkFrom[1] + dz - into * uz + uz * 0.01;
+      blocked = true;
+      break;
+    }
+    if (!blocked) return;
   }
 }
 
 function placeWalker(): void {
   const t = orbit.target;
-  if (trees.on) vegetation?.pushOut(t, 0.35);
-  let ground = terrain?.heightAt(t[0], t[2]) ?? t[1];
-  // In the water you swim: the eyes stay above the surface.
-  if (water.on) ground = Math.max(ground, water.level - 1.2);
+  const now = performance.now();
+  const dt = walkTime ? Math.min((now - walkTime) / 1000, 0.1) : 0;
+  walkTime = now;
+  if (trees.on && !inCave) vegetation?.pushOut(t, 0.35);
+  const surface = terrain?.heightAt(t[0], t[2]);
+  const below = terrain?.heightAt(t[0], t[2], true) ?? t[1];
+  if (!Number.isFinite(feet)) feet = surface ?? below;
+  // Over a mouth, or below the ground: the colliders hold the walker.
+  inCave = surface === undefined || feet < below - 1;
+  let ground: number;
+  if (inCave) {
+    slideOnCaveWalls(t);
+    const floor = floorBelow(t[0], feet + STEP, t[2]);
+    if (floor === undefined) ground = feet;
+    else if (floor >= feet - 0.05) { ground = floor; fall = 0; }
+    else { fall += GRAVITY * dt; ground = Math.max(floor, feet - fall * dt); }
+  } else {
+    ground = surface ?? below;
+    fall = 0;
+  }
+  // In the water you swim, the eyes above the surface (not in a cave, which keeps it out).
+  if (water.on && !inCave) ground = Math.max(ground, water.level - 1.2);
+  feet = ground;
+  walkFrom[0] = t[0]; walkFrom[1] = t[2];
+  underground = inCave && feet < (terrain?.heightAt(t[0], t[2], true) ?? feet) - 1.5;
+  if (waterEntity) waterEntity.show = !underground;
+  lantern.color.a += ((underground ? 1.3 : 0) - lantern.color.a) * Math.min(1, dt * 4);
   vec3.set(eye, t[0], ground + EYE, t[2]);
+  // A little above and behind the eyes, so a wall right beside them is not glaring.
+  lantern.transform.setLocalPosition(eye[0] + Math.sin(orbit.yaw) * 0.6, eye[1] + 0.3, eye[2] + Math.cos(orbit.yaw) * 0.6);
   const cp = Math.cos(walkPitch);
   const at = vec3.fromValues(eye[0] - Math.sin(orbit.yaw) * cp, eye[1] + Math.sin(walkPitch), eye[2] - Math.cos(orbit.yaw) * cp);
   camera.transform.setLocalPosition(eye[0], eye[1], eye[2]);
