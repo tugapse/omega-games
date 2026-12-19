@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Omega Run: the HUD, the menus, the world map and the touch buttons are drawn by the engine's interface (`src/platformer/src/ui/`) and no longer HTML; arrows, Enter and the gamepad go through every menu (needs the engine after 8.0.0).
+- Omega Run: the HUD, the menus, the world map and the touch buttons are drawn by the engine's interface (`src/platformer/src/ui/`) and no longer HTML; arrows, Enter and the gamepad go through every menu (omega-game-engine 8.1.0).
 - Omega Terreno: ◎ Gruta digs caves. Drag a tunnel like a ramp, from its mouth to where it ends, dropping by Descida; a drag from a tunnel's end carries it on. Tap for a pit (Poço, Fundo), or Tapar to fill one. Caves have rough rock walls (Irregular), a flat earth floor, darker deeper, a round mouth and a collider. They are undone like strokes and saved with the world (omega-game-engine 6.4.0).
 - Omega Terreno: a cave editor (◎ Gruta → Criar / Editar). Caves are drawn node by node (Entrada, Túnel, Câmara, each with a radius and depth) in a panel and dug on Aplicar. Tunnels follow the ground with rock over their roof and wind a little; caves link into one; a dug cave can be edited again.
 - Omega Terreno: cave mouths look less like circles: tunnels are arches on a flat floor, and mouths get bumps at two scales. Irregular now starts at 70%.
