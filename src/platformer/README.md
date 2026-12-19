@@ -14,7 +14,8 @@ stomping enemies and power-ups, with its own hero, worlds and look, drawn in 3D 
 | **Worlds** | Prado Verde (meadow), Cavernas de Cristal (caves), Fábrica nas Nuvens (cloud factory) |
 | **Bosses** | Rei Bolota, Geodo, Turbina: three stomps each |
 | **Physics** | its own: boxes on a tile grid at 1/120 s (no Rapier), so it is small and tested in Node |
-| **Tests** | 74, including a bot that finishes every level without dying |
+| **Interface** | drawn by the engine, no HTML: HUD, menus, map, touch buttons |
+| **Tests** | 79, including a bot that finishes every level without dying |
 | **Saved** | levels finished, big coins and best scores, in the browser |
 
 <table>
@@ -71,8 +72,10 @@ flowchart TB
   end
   input["input.ts"]
   camera["camera.ts"]
-  main["main.ts<br/>screens · loop · HUD"]
-  main --> rules & show & input & camera
+  ui["ui/<br/>HUD · touch · menus · map"]
+  main["main.ts<br/>states · loop"]
+  main --> rules & show & ui & input & camera
+  ui --> input
   world --> hero & platforms & boss --> physics --> level
   bot --> world
 ```
@@ -104,10 +107,11 @@ A level is written as text, one character per tile:
 - `src/bit.ts`: Bit's skeleton (a joint per entity: hips, body, antenna, arms, hands, legs, feet) and six clips sampled from poses and played by the engine's Animator: Idle, Run (its speed follows the hero's), Jump, Fall, Die and Victory.
 - `src/camera.ts`: follows across with a dead zone, looks ahead the way the hero runs, never scrolls back (so the hero cannot go back either), except while the hero rides a platform sliding back, and only follows up and down where the hero lands, or far off; it climbs only when the hero stands well above the start, so the ground stays in view on low platforms. On narrow screens (a phone held upright) the hero always keeps at least 3.25 m of view ahead, and the camera climbs at once before the head goes under the HUD.
 - `src/bot.ts`: a simple player that runs and jumps at walls, gaps, spikes and enemies, and, against a boss, plays each move (left, still or right, with no jump, a short or a full one) a second ahead and picks the one that stomps soonest without getting hurt; elsewhere it looks before leaping (it plays the jump with the same physics and the platforms moving first, trying a running, a walking and a short jump, and only jumps if it lands with room to stop, off spikes); it stops at an edge to wait, for a platform to come by; a test has it finish every level without dying, and `?auto` lets it play in the browser.
-- `src/input.ts`: keyboard (arrows or A/D, space/W/↑ to jump, Shift or J to run), a gamepad in the standard layout (stick or cross to move, A to jump, B or X to run, Start to pause; it also works the title, the map and the menus) and touch (a pad whose halves are left and right, and A and B buttons that work as one area, so a thumb rolled from B onto A jumps without being lifted and keeps running) as one input state; a jump press is kept until a step uses it.
+- `src/input.ts`: keyboard (arrows or A/D, space/W/↑ to jump, Shift or J to run), a gamepad in the standard layout (stick or cross to move, A to jump, B or X to run, Start to pause; it also works the title, the map and the menus) and touch (a pad whose halves are left and right, and A and B buttons that work as one area, so a thumb rolled from B onto A jumps without being lifted and keeps running) as one input state; a jump press is kept until a step uses it, and a key the interface used is not a move.
+- `src/ui/`: the interface, drawn by the engine (`UiCanvas` and its elements; the page only has the first loading bar), one per level in its scene: `hud.ts` (pause button, lives, coins, big coins, the boss's name and hits left, score, clock), `touch.ts` (the pad, A and B), `screens.ts` (title, pause, the end of a try, the end of the game), `map.ts` (a card per world, its levels down a path, with the big coins found and the best score; locked ones dimmed), `loading.ts`, `hint.ts`, `stats.ts`; `style.ts` and `kit.ts` have the colours and short ways of making elements. Arrows, Enter and the gamepad move between the elements by themselves.
 - `src/look.ts`: the tiles that never change (ground, blocks, spikes) merged into one mesh per kind per 16 columns, hidden off screen; canvas-drawn textures in the world's colours; the rails moving platforms run on; the sky and the world's scenery (hills; glowing crystals and stalactites; clouds, a sea of cloud below and factory towers), the light; the flag (it comes down with Bit); Bit's meshes hung on its skeleton, with a band that turns orange with the thruster and a shell that cycles colours with the star.
 - `src/things.ts`: what changes, one entity each (the engine uploads a mesh once): bricks and bonus blocks with a hop when bumped, spinning coins and the one popping out of a block, the three enemies (squashed, flipped, hidden in the shell, wings beating), the checkpoint flags, the power-ups (a battery, a little rocket, a star), sparks and the bits of broken bricks, the big coins (a gold coin with a star) and the platforms (falling ones shake).
-- `src/main.ts`: sound and music switched on and off from the title and the pause (kept in the browser), audio started by the first tap or key, a camera shake (bricks, boss thuds and hits, a death), a short vibration on phones (hurt, boss hits), the drawing resolution stepping down when the frame rate stays under 45 fps, the title screen (the bot plays the first level behind it), the pause (❚❚, Esc or P, and when the page is hidden: continue, restart, map), the end screen after the last level (levels finished, big coins, total of the best scores), the world map (locked levels greyed out; a card per world, its levels down a path, with the big coins found and the best score; arrows and Enter, or a tap), a fresh scene for each level, the loop (fixed steps), the camera, the HUD (pause button, lives, coins, big coins, the boss's name and hits left, score, clock), the camera kept inside a boss's arena, dying (a hop and a fall, then the next try from the checkpoint), game over, Bit's clip, size (flickering as it grows or shrinks) and blinking while hurt, the flag (Bit slides down the pole with it, hops off and celebrates; then the score); `window.platformer` exposes hooks for tests.
+- `src/main.ts`: sound and music switched on and off from the title and the pause (kept in the browser), audio started by the first tap or key, a camera shake (bricks, boss thuds and hits, a death), a short vibration on phones (hurt, boss hits), the drawing resolution stepping down when the frame rate stays under 45 fps, the title screen (the bot plays the first level behind it), the pause (❚❚, Esc or P, and when the page is hidden), what the interface's buttons do, a fresh scene for each level (the old one stays behind its loading screen until it is ready), the loop (fixed steps), the camera, the camera kept inside a boss's arena, dying (a hop and a fall, then the next try from the checkpoint), game over, Bit's clip, size (flickering as it grows or shrinks) and blinking while hurt, the flag (Bit slides down the pole with it, hops off and celebrates; then the score); `window.platformer` exposes hooks for tests.
 
 </details>
 

@@ -3,7 +3,7 @@
 // still counts.
 import { HeroInput } from './hero';
 
-type Action = 'left' | 'right' | 'jump' | 'run';
+export type Action = 'left' | 'right' | 'jump' | 'run';
 
 const KEYS: Record<string, Action> = {
   ArrowLeft: 'left', KeyA: 'left',
@@ -38,8 +38,8 @@ export class Controls {
   /** The gamepad now and on the last poll (for presses). */
   pad: PadState = NO_PAD;
   private padBefore: PadState = NO_PAD;
-  /** Held by touch, per pointer. */
-  private touch = new Map<number, Action[]>();
+  /** Held by touch, per button on the screen. */
+  private touch = new Map<string, Action[]>();
   private pressed = false;
   /** Set from outside (tests, the title screen) to override everything. */
   override: HeroInput | null = null;
@@ -47,7 +47,8 @@ export class Controls {
   constructor(private onAnyInput: () => void = () => {}) {
     window.addEventListener('keydown', (e) => {
       const what = KEYS[e.code];
-      if (!what) return;
+      // The interface used it: Space on a button is not a jump.
+      if (!what || e.defaultPrevented) return;
       e.preventDefault();
       this.onAnyInput();
       if (what === 'jump' && !e.repeat && !this.held('jump')) this.pressed = true;
@@ -58,79 +59,14 @@ export class Controls {
   }
 
   /**
-   * Binds the touch pad (left and right halves) and the A (jump) and B (run)
-   * buttons. The pad follows the finger, so sliding across changes direction.
-   * A and B work as one area: a thumb that rolls from B onto A jumps at once
-   * without being lifted, and keeps running until it is lifted.
+   * What a button on the screen holds now (nothing: no finger on it). A jump
+   * that was not held before, by anything, is a press.
    */
-  bindTouch(pad: HTMLElement, jump: HTMLElement, run: HTMLElement): void {
-    const padSide = (e: PointerEvent): Action => {
-      const r = pad.getBoundingClientRect();
-      return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
-    };
-    pad.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      pad.setPointerCapture(e.pointerId);
-      this.onAnyInput();
-      const s = padSide(e);
-      pad.dataset.side = s;
-      this.touch.set(e.pointerId, [s]);
-    });
-    pad.addEventListener('pointermove', (e) => {
-      if (!this.touch.has(e.pointerId)) return;
-      const s = padSide(e);
-      pad.dataset.side = s;
-      this.touch.set(e.pointerId, [s]);
-    });
-    const padUp = (e: PointerEvent) => { this.touch.delete(e.pointerId); delete pad.dataset.side; };
-    pad.addEventListener('pointerup', padUp);
-    pad.addEventListener('pointercancel', padUp);
-
-    // The buttons: which one is under the finger (a little slack around each, so a roll finds the next).
-    const SLACK = 10;
-    const over = (e: PointerEvent): Action | null => {
-      for (const [el, what] of [[jump, 'jump'], [run, 'run']] as const) {
-        const r = el.getBoundingClientRect();
-        if (e.clientX >= r.left - SLACK && e.clientX <= r.right + SLACK && e.clientY >= r.top - SLACK && e.clientY <= r.bottom + SLACK) return what;
-      }
-      return null;
-    };
-    const fromB = new Map<number, boolean>();
-    const update = (e: PointerEvent) => {
-      const at = over(e);
-      const before = this.touch.get(e.pointerId) ?? [];
-      const now: Action[] = [];
-      if (at === 'run' || fromB.get(e.pointerId)) now.push('run');
-      if (at === 'jump') {
-        if (!before.includes('jump') && !this.held('jump')) this.pressed = true;
-        now.push('jump');
-      }
-      this.touch.set(e.pointerId, now);
-      this.showButtons(jump, run);
-    };
-    for (const el of [jump, run]) {
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        el.setPointerCapture(e.pointerId);
-        this.onAnyInput();
-        fromB.set(e.pointerId, el === run);
-        update(e);
-      });
-      el.addEventListener('pointermove', (e) => { if (this.touch.has(e.pointerId)) update(e); });
-      const up = (e: PointerEvent) => {
-        this.touch.delete(e.pointerId);
-        fromB.delete(e.pointerId);
-        this.showButtons(jump, run);
-      };
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-    }
-  }
-
-  /** Lights the buttons some finger is on. */
-  private showButtons(jump: HTMLElement, run: HTMLElement): void {
-    jump.classList.toggle('down', this.held('jump'));
-    run.classList.toggle('down', this.held('run'));
+  hold(button: string, actions: Action[]): void {
+    if (actions.length) this.onAnyInput();
+    if (actions.includes('jump') && !this.held('jump')) this.pressed = true;
+    if (actions.length) this.touch.set(button, actions);
+    else this.touch.delete(button);
   }
 
   /** Reads the gamepad (once a frame); returns which of its buttons went down since the last poll. */
@@ -144,7 +80,8 @@ export class Controls {
     return pressed;
   }
 
-  private held(what: Action): boolean {
+  /** Whether something holds an action down. */
+  held(what: Action): boolean {
     if (this.pad[what]) return true;
     for (const k of this.keys) if (KEYS[k] === what) return true;
     for (const t of this.touch.values()) if (t.includes(what)) return true;
