@@ -1,38 +1,38 @@
 <!doctype html>
-<html lang="pt">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Omega Run</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
   <style>
-    /* The Omega neon look of the other games, over a bright meadow. */
-    :root {
-      color-scheme: dark;
-      --fg: #f6f1ff; --muted: #b9b3cd; --line: #3b3352; --teal: #26d9bf;
-      --display: 'Bungee', system-ui, sans-serif;
-    }
-    html, body { margin: 0; height: 100%; background: #9fd2ff; color: var(--fg); font: 15px/1.4 system-ui, sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
-    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-
-    /* The game draws its own interface (src/ui). This is what there is to see before it runs. */
-    #loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #0c0918; transition: opacity .5s; }
-    #loading.done { opacity: 0; pointer-events: none; }
-    #loading h1 { margin: 0; padding: 0 16px; font-family: var(--display); font-weight: 400; font-size: clamp(24px, 6vw, 40px); color: var(--teal); text-shadow: 0 0 16px rgba(38, 217, 191, .6); }
-    #load-track { width: 220px; height: 6px; margin: 0 auto; background: var(--line); border-radius: 3px; overflow: hidden; }
-    #load-bar { height: 100%; width: 0; background: var(--teal); transition: width .2s; }
-    #load-text { color: var(--muted); font-size: 13px; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #696969; }
+    #game { display: block; width: 100%; height: 100%; outline: none; }
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #14161c; color: #e6e8ee; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+    #overlay.hidden { display: none; }
+    #bar { width: min(320px, 60vw); height: 4px; background: #2c303b; }
+    #bar::before { content: ''; display: block; height: 100%; background: #e6e8ee;
+      width: calc(var(--progress, 0) * 100%); transition: width .2s; }
+    #message { max-width: 32rem; padding: 1.5rem; display: none; }
+    #overlay.message #bar { display: none; }
+    #overlay.message #message { display: block; }
+    #sound { position: fixed; right: 16px; bottom: 16px; padding: .4rem .8rem; border-radius: 6px; pointer-events: none;
+      background: #14161ccc; color: #e6e8ee; font: 14px/1.5 system-ui, sans-serif; }
   </style>
 </head>
 <body>
-  <canvas id="view"></canvas>
-  <div id="loading">
-    <h1 id="load-title">Omega Run</h1>
-    <div id="load-track"><div id="load-bar"></div></div>
-    <div id="load-text">A carregar…</div>
-  </div>
-  <script type="module" src="game.js"></script>
+  <canvas id="game"></canvas>
+  <div id="sound" hidden>Click for sound</div>
+  <div id="overlay"><div id="bar"></div><div id="message" role="alert"></div></div>
+  <script>
+    // Browsers do not load modules or game files from file://, so say so instead of a black page.
+    if (location.protocol === 'file:') {
+      document.getElementById('overlay').className = 'message';
+      document.getElementById('message').textContent =
+        'This game has to be opened from a web server. Upload the folder to a web host, or run "npx serve" in it and open the address it shows.';
+    }
+  </script>
+  <script type="module" src="../player/player.js?v=9.5.0"></script>
 </body>
 </html>

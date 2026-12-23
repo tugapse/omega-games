@@ -1,0 +1,106 @@
+{
+  "format": "omega-game",
+  "version": 1,
+  "name": "Omega Drift",
+  "gameVersion": "1.0.0",
+  "build": "my0oqi9k",
+  "background": "#696969",
+  "sound": {
+    "master": 1,
+    "sfx": 1,
+    "music": 1,
+    "synth": 1,
+    "maxVoices": 32
+  },
+  "startScene": "ae78ea38-3510-40f6-be10-d4d38a1779c9",
+  "scenes": [
+    {
+      "id": "f59f9da1-82bf-40de-9a0b-56e2bb96859f",
+      "name": "Frozen Peak"
+    },
+    {
+      "id": "fcf72a4e-f848-498d-b04c-050a8fd904b3",
+      "name": "Golden Dunes"
+    },
+    {
+      "id": "ae78ea38-3510-40f6-be10-d4d38a1779c9",
+      "name": "Neon Avenue"
+    },
+    {
+      "id": "8229d807-bffe-4efc-8285-a56ae38b7d3b",
+      "name": "Night Harbor"
+    },
+    {
+      "id": "a3e53b52-f33f-4ab6-80ca-32d6df49c879",
+      "name": "Red Canyon"
+    },
+    {
+      "id": "ce147985-f52c-402c-9bd6-826f43f6e5f5",
+      "name": "White Valley"
+    }
+  ],
+  "scripts": "scripts.js",
+  "assets": {
+    "f59f9da1-82bf-40de-9a0b-56e2bb96859f": "assets/5ebe1218d8e10930.json",
+    "fcf72a4e-f848-498d-b04c-050a8fd904b3": "assets/c6cd0a2894488d94.json",
+    "ae78ea38-3510-40f6-be10-d4d38a1779c9": "assets/449c864a2d5af74a.json",
+    "8229d807-bffe-4efc-8285-a56ae38b7d3b": "assets/e281ec410555367b.json",
+    "a3e53b52-f33f-4ab6-80ca-32d6df49c879": "assets/0814cbac128cf8b0.json",
+    "ce147985-f52c-402c-9bd6-826f43f6e5f5": "assets/664d963d328146c8.json",
+    "7502c29a-729d-4db9-bdc3-4c1cbf53ff2a": "assets/87cef4a6f725fc79.json",
+    "e4c23743-657d-4fd1-abc7-27f8802e1170": "assets/58c59b12c7fd8aeb.json",
+    "95b52c86-f3b4-47f4-81f6-facf9736eeee": "assets/1d00f98645f54a57.json",
+    "4340fb8a-d3a6-4f21-bf1e-27cf48c1a6ce": "assets/cda24b027662509b.json",
+    "7fc5742b-8d0b-406b-a4bc-09870ef20b71": "assets/abdb398258a13634.json",
+    "b5ca8e47-3550-4574-a29e-2d4aaaa11a2d": "assets/cd67ae86c0789d0c.json",
+    "36bd8d92-a2de-441a-ada3-654a0b7d2d86": "assets/b15cfcc8377223a7.dae",
+    "47622e64-176e-48d1-9a95-14461a203b07": "assets/e8d4a2e9c8d5eb5e.png",
+    "b0d02a85-f2d0-4db8-87dd-45d2b4f65cab": "assets/85c7a807d2eab0e1.dae",
+    "cbb196bd-e358-4065-954c-9ae02e63f6f6": "assets/e7d490972842a28f.dae",
+    "815b8a0b-d6a7-429b-85c9-cddbb47958c8": "assets/9684289a3fb2b3cf.ogg",
+    "467c112a-f713-4a6c-ad23-15f41906804d": "assets/2e2d640e5f78e392.ogg",
+    "1a80ccfb-fc67-4997-8d2f-27c36f704cc3": "assets/e64923dfb4d262b2.ogg",
+    "7e1759bf-0b42-4c1a-b491-7f29a22a0c0e": "assets/e6d6b293bf57fa8c.ogg",
+    "0540f100-12be-40c8-86de-ade273280b1b": "assets/d004d6a2604973e4.ogg",
+    "ba870ac4-fb78-42ea-8774-d5911e9a19db": "assets/23f6ed2733d24d2b.ogg",
+    "7a92e4ef-7ae1-4ce9-a40f-92c674c8e8b0": "assets/1006b7709edda91e.ogg",
+    "ace6a84a-e783-4aad-97a4-5cc083d0d9cc": "assets/08ae10ba0126c2c2.ogg",
+    "881d6d8a-1d14-4f63-8ae6-ea4a0b1a5b1f": "assets/1a870bfaf3a251b2.ogg",
+    "0144e876-8ec2-4db2-8787-470e26dfbfc3": "assets/0dc2acbe063d56e9.ogg",
+    "7326957c-ac4d-4bbe-899f-cbed90535200": "assets/c163bfc69ef44b92.ogg",
+    "9448f38b-da09-4ed4-983d-c5f64c899f70": "assets/c4f0397f620af6a7.ogg",
+    "651acedf-d998-4435-8f81-06665cc7c297": "assets/6104b5a4fcd69c3f.ogg",
+    "9f041af5-5650-4410-8187-d57fd30a6a2f": "assets/da6a10e8e06c096b.ogg",
+    "bfa416ec-c4b2-44cc-8877-c5729148780c": "assets/849e5e32e4ee387e.png",
+    "c06b804a-aa7a-4f34-87fe-788f66f6de82": "assets/1a3d713f9f0a934c.png",
+    "f2bdec79-9865-4ef8-97cf-b2b7d5358204": "assets/c788ebefe60f447d.png",
+    "54823706-d9f9-4019-8d29-9a8ab235b78e": "assets/f8f99cb932cfd523.json",
+    "074c7f01-c31a-4010-b15a-9919242557a8": "assets/4abb73f95bcbaed8.png",
+    "87573dd4-f92f-4f11-b902-c64905a74821": "assets/4de013bba4071ab4.dae",
+    "4d06c8ca-b467-4cc9-8504-9c4a90c794e9": "assets/9780872a46d72e1b.png",
+    "fe801063-bee8-406d-8f7a-9e64f50b6a99": "assets/e072205ef604fd2b.dae",
+    "730178e1-8f5e-4f98-9576-62f722ed3f4d": "assets/b6f2ec169ceb62c4.png",
+    "a5522954-83d7-4fcf-b502-84f3acf3bb53": "assets/b61c1e27cb97e032.dae",
+    "af862735-9b1c-4a3e-89aa-8da88c190b66": "assets/5b0bc16e47092cd3.dae",
+    "d7daabfa-6ad8-473d-a948-8a96b3fc78c0": "assets/e3ee6c0f55c5f9c4.ogg",
+    "04ab11ca-f93f-4104-8f4c-bcac0a284294": "assets/65bbc3a7dd5d52f1.png",
+    "81c48550-ba4d-4db6-83ae-fedc800c0961": "assets/7c902168c4bfcb91.png",
+    "99a673d5-5323-4181-9371-99a4bf581ff0": "assets/32bbb965c52de7f9.png",
+    "c3fe2cd2-df80-42dc-a390-b61a7b77dfca": "assets/729ef86113aeea25.png",
+    "9821837b-910f-40d9-940c-41d01b345cb2": "assets/d140f9c6d00a8341.dae",
+    "b28c7a80-8b7a-4672-a79d-6edab1574057": "assets/93beb7796c338c4c.dae",
+    "5b4239fc-ef45-48a1-af0b-bc8b2e572497": "assets/619175b1b1004a1e.dae",
+    "ed3bb567-6e72-461a-be36-129d3b08d57c": "assets/32afa07460aa563a.ogg",
+    "5dfc2f32-9a71-45d0-be81-efd39cfef900": "assets/adeaed9e13b17039.png",
+    "3397c393-4bf6-4ba1-bd87-22e731ed7f47": "assets/677396c2ce00bf8e.png",
+    "ddf62d19-67b7-444a-99ff-eb688bd0a5dd": "assets/0c89483850aef13a.png",
+    "df0c667c-4d37-4f7c-8808-eb1fb50f1ab6": "assets/173fb02a08736fc3.png",
+    "fa113621-6def-4536-80cd-65ce34da6a44": "assets/2931f34361032b22.png",
+    "93e15b06-423b-4485-8a4e-b1d563065f48": "assets/2ff21c5392c40c5c.dae",
+    "1b4587de-6129-45ae-b099-bb88c2e31a7f": "assets/094e2ee0b9985227.dae",
+    "518332a8-0bb1-4099-93fa-cad0c84c402d": "assets/a0c7b9940592bb7d.ogg",
+    "3abdee73-22c4-4918-8a5d-3d9956f279bc": "assets/89302e1bf0f3ddfc.dae",
+    "b6b5e2c5-cc27-4b27-b8cf-7dd351437f76": "assets/a28a3d98b8fe1c02.dae",
+    "534bfcea-502a-4dc7-8e88-d447d43c76f4": "assets/ff2de2882fe5b2c4.dae"
+  }
+}

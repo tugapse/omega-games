@@ -1,0 +1,109 @@
+{
+  "format": "omega-game",
+  "version": 1,
+  "name": "Omega Golf",
+  "gameVersion": "1.0.0",
+  "build": "my0ovydd",
+  "background": "#696969",
+  "sound": {
+    "master": 1,
+    "sfx": 1,
+    "music": 1,
+    "synth": 1,
+    "maxVoices": 32
+  },
+  "startScene": "cf21ef53-f119-42c4-bf4f-7a48166e70e6",
+  "scenes": [
+    {
+      "id": "cf21ef53-f119-42c4-bf4f-7a48166e70e6",
+      "name": "Clubhouse"
+    },
+    {
+      "id": "b6088ae0-69c7-426a-aa25-6c618c2946cb",
+      "name": "Hole 1"
+    },
+    {
+      "id": "02350db9-0083-46e7-8cba-051426e3fa83",
+      "name": "Hole 2"
+    },
+    {
+      "id": "cee71b58-1a0d-47ab-936e-bc7645b1ebbf",
+      "name": "Hole 3"
+    },
+    {
+      "id": "674fc7ab-60d6-4544-bc8f-4ab77476dca7",
+      "name": "Hole 4"
+    },
+    {
+      "id": "8bfbdc29-954b-44f2-bce1-edc32e2fa158",
+      "name": "Hole 5"
+    },
+    {
+      "id": "a4406df1-36e5-4c5e-b07a-6ffb6824fa3e",
+      "name": "Hole 6"
+    },
+    {
+      "id": "ae4b90ab-0346-4e83-9ef3-4133adb1b5a0",
+      "name": "Hole 7"
+    },
+    {
+      "id": "74ce14e1-666b-4342-9bd0-58a58d99426c",
+      "name": "Hole 8"
+    },
+    {
+      "id": "8391cdfe-6faf-419b-9347-c3c039ac5c33",
+      "name": "Hole 9"
+    }
+  ],
+  "scripts": "scripts.js",
+  "assets": {
+    "cf21ef53-f119-42c4-bf4f-7a48166e70e6": "assets/17fb91f837414923.json",
+    "b6088ae0-69c7-426a-aa25-6c618c2946cb": "assets/5f768bb02f3e712e.json",
+    "02350db9-0083-46e7-8cba-051426e3fa83": "assets/8880a46a817965b9.json",
+    "cee71b58-1a0d-47ab-936e-bc7645b1ebbf": "assets/e08bd11c05fa7b84.json",
+    "674fc7ab-60d6-4544-bc8f-4ab77476dca7": "assets/9decc04c954ec0fe.json",
+    "8bfbdc29-954b-44f2-bce1-edc32e2fa158": "assets/1f51f82532fd958e.json",
+    "a4406df1-36e5-4c5e-b07a-6ffb6824fa3e": "assets/b26d436797d6c20b.json",
+    "ae4b90ab-0346-4e83-9ef3-4133adb1b5a0": "assets/69e18bf96d3cca35.json",
+    "74ce14e1-666b-4342-9bd0-58a58d99426c": "assets/999582e3aaa4801a.json",
+    "8391cdfe-6faf-419b-9347-c3c039ac5c33": "assets/3213d62a474603a9.json",
+    "25f81263-0c54-4727-9215-811cd5845f41": "assets/fceaace19b039264.jpg",
+    "c32f4fc6-0be3-4903-ad92-4782c08e525c": "assets/3d1346b115c620ec.jpg",
+    "0948cf84-59e4-4b23-bd2c-0399b030d531": "assets/a7ed37c34deb04b9.jpg",
+    "860fa4d2-083f-4f4a-b408-69c70ef0cb19": "assets/40bef4fa6cd3a7d6.jpg",
+    "d6019fee-c7b2-42a4-ba5d-84934d2c3ef9": "assets/47b362205f548be4.jpg",
+    "70defe60-ee7e-4901-b4fe-0b81cadce0db": "assets/bdf7147af426ebed.json",
+    "1dab6766-dc2e-4223-adf0-5dae3c49c4da": "assets/6ef6664df443de3f.dae",
+    "6ee3f70a-d959-4ddf-a433-0403a6e2d5aa": "assets/df331044a7792a14.json",
+    "d7dd3590-1444-455f-b4b9-7ebe71e61ccc": "assets/d7bed6ae1f43d14b.dae",
+    "672a882e-f92a-4e6e-8712-1890bda864aa": "assets/c1976d7c7814e029.json",
+    "1c567a8c-b5ff-48dc-a172-8191d2d73aa7": "assets/a656707473108e58.dae",
+    "c8421034-9d72-40aa-a2b4-9a8cdb4696bd": "assets/1715f4b2d64a3fee.json",
+    "b7df6c76-38fc-4d7e-93b0-81fd5212503f": "assets/10ffc78986227809.dae",
+    "46d9956a-e7c3-4148-aa68-3ac23527b943": "assets/4930a0daad4107e7.dae",
+    "6044f036-b1d3-4757-94a7-1f8eeec17ecf": "assets/ea484c7d74bf6902.dae",
+    "bf6e0209-c341-4df1-bc45-43dd38202103": "assets/28390e5638b189e5.json",
+    "f1638f65-e5b9-4e51-bda5-154733464973": "assets/050619a0e2a3c0b0.dae",
+    "3676846d-8732-4216-bdf1-8aba87a00c0e": "assets/80238a906ec5673e.ogg",
+    "88d0ca5c-2516-4fdb-9f8f-1b3e28c300a2": "assets/da2d425198d53d3f.ogg",
+    "a7f8cbca-fbfe-4fa1-9ab2-407c182794a6": "assets/dcc302d4227bf0ab.ogg",
+    "3f7b80d2-a331-486d-98f6-e706ca86906b": "assets/6a1f76a12deed0e5.ogg",
+    "4a692a32-9da6-4211-8a7c-09722c8e1b69": "assets/aedc6af43251b428.ogg",
+    "e3bbe862-cae9-435a-8f0a-82f7938de537": "assets/9cd532d43b91547c.ogg",
+    "f3871b83-c1a1-4414-8b80-67c2e33b8205": "assets/c4e36f4f66a6b490.ogg",
+    "dd78bf61-d1ea-46b5-8e52-6a46cf3018fb": "assets/2da0fa3affe7ecd4.ogg",
+    "4f122a3b-837b-4f0b-be45-89a473f0907d": "assets/5f658ea02089a774.ogg",
+    "7ed0e9a6-0267-4701-9e9c-bb308418f689": "assets/344b960bf1b6ea1e.ogg",
+    "3649b951-3ec8-4590-bff8-b9bf8e6d1f38": "assets/22749e3514ec0b44.ogg",
+    "94612b53-1cb1-4f90-841b-018c16d9a6bd": "assets/2fc7ea0450023c82.ogg",
+    "a5d2f704-12d9-4b5d-8143-80352bad39e1": "assets/458a4e3318402521.ogg",
+    "f5c5a2db-4d26-45d2-bcc1-24d969d961dc": "assets/c39b7563c848438f.ogg",
+    "722d79da-ac26-4d5e-823f-4de6ba340518": "assets/0994d05f53335fda.ogg",
+    "0a4c4d14-278d-4615-8c10-d937472415b7": "assets/cd16159f0b35484c.json",
+    "d3eb441e-c460-4e62-84f0-336e7d45cad5": "assets/cf6f9f697ca5c748.dae",
+    "168d10b3-85dd-4ed6-afa9-c5667b5022ca": "assets/3394753c6d38493a.json",
+    "dcad7439-0d20-4aab-bdb8-e3621d5be933": "assets/316997d95326b755.dae",
+    "fe4d8239-9520-4f1c-9655-dbc3ff6f649b": "assets/916685961df77f24.json",
+    "9691a34a-a00e-4aed-9c72-88051116a26a": "assets/b1a5c9a92821df69.dae"
+  }
+}
