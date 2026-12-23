@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Omega Drift, Run, Golf and Bowling are now the Omega editor's example projects, exported with Build game (omega-game-engine 9.5.0, editor 0.27.0): `docs/<game>/` holds each game and `docs/player/` the player they share. Their `src/<game>/` code-only versions are kept but no longer built. The list's screenshots are the examples'.
 - Omega Run: the HUD, the menus, the world map and the touch buttons are drawn by the engine's interface (`src/platformer/src/ui/`) and no longer HTML; arrows, Enter and the gamepad go through every menu (omega-game-engine 8.1.0).
 - Omega Terreno: ◎ Gruta digs caves. Drag a tunnel like a ramp, from its mouth to where it ends, dropping by Descida; a drag from a tunnel's end carries it on. Tap for a pit (Poço, Fundo), or Tapar to fill one. Caves have rough rock walls (Irregular), a flat earth floor, darker deeper, a round mouth and a collider. They are undone like strokes and saved with the world (omega-game-engine 6.4.0).
 - Omega Terreno: a cave editor (◎ Gruta → Criar / Editar). Caves are drawn node by node (Entrada, Túnel, Câmara, each with a radius and depth) in a panel and dug on Aplicar. Tunnels follow the ground with rock over their roof and wind a little; caves link into one; a dug cave can be edited again.

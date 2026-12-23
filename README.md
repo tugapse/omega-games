@@ -6,6 +6,11 @@ sounds and music are our own, made in code.
 
 **[▶ Play them all](https://tugapse.github.io/omega-games/)** · in the browser, on phones too
 
+> **Drift, Run, Golf and Bowling are now example projects of the [Omega editor](https://editor.omegagameengine.com/).**
+> Make a project from one of them to see how it is built and change it. The games played here are those projects,
+> exported with the editor's Build game (`docs/<game>/`, sharing one player in `docs/player/`). Their `src/<game>/`
+> folders are the older code-only versions, kept for reference: `npm run build` no longer builds them.
+
 <table>
 <tr>
 <td width="33%" valign="top">
