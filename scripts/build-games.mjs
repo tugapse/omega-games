@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { aliases } from './engine.mjs';
 
 // These games are now example projects of the Omega editor: docs/<name>/ holds the game
-// exported from the editor (Build game), with the shared player in docs/player/. Their
+// exported from the editor (Build game), with the shared player in docs/player/ (platformer has its own). Their
 // src/<name>/ is the older, code-only version, kept for reference and not built.
 const EXPORTED = new Set(['bowling', 'drift', 'golf', 'platformer']);
 const only = process.argv[2];
