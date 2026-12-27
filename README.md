@@ -8,7 +8,7 @@ sounds and music are our own, made in code.
 
 > **Drift, Run, Golf and Bowling are now example projects of the [Omega editor](https://editor.omegagameengine.com/).**
 > Make a project from one of them to see how it is built and change it. The games played here are those projects,
-> exported with the editor's Build game (`docs/<game>/`, sharing one player in `docs/player/`). Their `src/<game>/`
+> exported with the editor's Build game (`docs/<game>/`, sharing one player in `docs/player/`; Run, on a newer engine, has its own in `docs/platformer/player/`). Their `src/<game>/`
 > folders are the older code-only versions, kept for reference: `npm run build` no longer builds them.
 
 <table>
@@ -20,7 +20,7 @@ Round toy cars and drifts that charge a turbo: 6 tracks, cups, a ghost.<br>
 <a href="https://tugapse.github.io/omega-games/drift/">▶ Play</a>
 </td>
 <td width="33%" valign="top">
-<a href="src/platformer/"><img src="shots/platformer.jpg" alt="Bit, a small robot, in a meadow"></a>
+<a href="src/platformer/"><img src="shots/platformer.jpg" alt="The map of Omega Run: Bit, a small robot, above the nine levels of its three worlds"></a>
 <h3><a href="src/platformer/">Omega Run</a></h3>
 A platformer: 9 levels in 3 worlds, moving platforms, bosses, saved progress.<br>
 <a href="https://tugapse.github.io/omega-games/platformer/">▶ Play</a>
