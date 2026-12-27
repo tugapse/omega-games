@@ -8,7 +8,7 @@ sounds and music are our own, made in code.
 
 > **Drift, Run, Golf and Bowling are now example projects of the [Omega editor](https://editor.omegagameengine.com/).**
 > Make a project from one of them to see how it is built and change it. The games played here are those projects,
-> exported with the editor's Build game (`docs/<game>/`, sharing one player in `docs/player/`; Run and Golf, on a newer engine, have theirs in their own folders). Their `src/<game>/`
+> exported with the editor's Build game (`docs/<game>/`, sharing one player in `docs/player/`). Their `src/<game>/`
 > folders are the older code-only versions, kept for reference: `npm run build` no longer builds them.
 
 <table>
@@ -34,7 +34,7 @@ Nine holes of Vale Omega with its own ball physics, a drag-to-swing and the comp
 </tr>
 <tr>
 <td valign="top">
-<a href="src/bowling/"><img src="shots/bowling.jpg" alt="A bowler on the lane"></a>
+<a href="src/bowling/"><img src="shots/bowling.jpg" alt="Bit, a small robot, bowling on the lane"></a>
 <h3><a href="src/bowling/">Omega Bowling</a></h3>
 Rapier physics, swipe to throw, obstacle lanes, a computer to beat and replays.<br>
 <a href="https://tugapse.github.io/omega-games/bowling/">▶ Play</a>
