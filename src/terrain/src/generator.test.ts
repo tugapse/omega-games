@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => {
   (globalThis as any).WebGL2RenderingContext ??= new Proxy({}, { get: () => 0 });
 });
-import { heightField } from 'omega-game-engine';
+import { TerrainRelief } from 'omega-game-engine';
 import { GEN_DEFAULT, groundColour, preview, PRESETS } from './generator';
 
 const AREA = { x0: 0, z0: 0, x1: 384, z1: 384 };
@@ -11,7 +11,7 @@ const AREA = { x0: 0, z0: 0, x1: 384, z1: 384 };
 describe('the relief generator panel', () => {
   it('every preset makes ground with some relief', () => {
     for (const p of PRESETS) {
-      const pr = preview(heightField({ ...GEN_DEFAULT, ...p.settings }, AREA), AREA, 48, false, p.water ? 0 : null);
+      const pr = preview(TerrainRelief.heightField({ ...GEN_DEFAULT, ...p.settings }, AREA), AREA, 48, false, p.water ? 0 : null);
       expect(pr.max - pr.min, p.name).toBeGreaterThan(5);
     }
   });

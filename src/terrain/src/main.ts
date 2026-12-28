@@ -4,14 +4,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { mat4, vec2, vec3, vec4 } from 'gl-matrix';
 import {
-  BrushSettings, cachedGroundTexture, Camera, CanvasViewport, ColliderBehaviour, Color, DefaultResourceLoader,
-  DependencyManager, DirectionalLight, Engine, PointLight, exportHeightmap, Heightmap, heightmapToRaw, heightmapToRgba, Light,
-  LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, RapierBackend, rawToHeightmap,
-  RenderLayer, RenderPipelineSettings, rgbaToHeightmap,
-  RenderQuality, Resources, RigidBodyBehaviour, Scene, SceneEntity, SculptTool, SpherePrimitive, TerrainBehaviour, TerrainCave, CaveDraft, CaveDraftSpace, addCaveNode, caveToDraft, draftToCave, emptyCaveDraft, linkCaveDraft, caveNodeWorld, removeCaveNode, caveRoofOpens, setCaveNodeKind,
-  ToneMapping, generateFrom, gridArea as areaOf, heightField, smoothHeightmap, StampShape, TerrainGrassBehaviour, GrassKind, GRASS_PRESETS, grassTuft, TerrainVegetationBehaviour,
+  BrushSettings, Camera, CanvasViewport, CaveDraft, CaveDrafts, CaveDraftSpace, ColliderBehaviour, Color,
+  DefaultResourceLoader, DependencyManager, DirectionalLight, Engine, GrassKind, GrassTiles, Heightmap,
+  Heightmaps, Light, LitMaterial, LitShader, Mesh, MeshData, MeshRendererBehaviour, PhysicsWorld, PointLight,
+  RapierBackend, RenderLayer, RenderPipelineSettings, RenderQuality, Resources, RigidBodyBehaviour, Scene,
+  SceneEntity, SculptTool, SpherePrimitive, StampShape, TerrainBehaviour, TerrainCave, TerrainGrassBehaviour,
+  TerrainMaterial, TerrainRelief, TerrainVegetationBehaviour, ToneMapping,
 } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
+import { GRASSES } from './grass-presets';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -197,14 +198,14 @@ let genArea: Area = { x0: 0, z0: 0, x1: 384, z1: 384 };
 let genImage: Heightmap | null = null;
 
 function makeRelief(): void {
-  genArea = areaOf(terrain.grid);
-  generateFrom(terrain.grid, reliefAt());
+  genArea = Heightmaps.areaOf(terrain.grid);
+  TerrainRelief.generateFrom(terrain.grid, reliefAt());
   terrain.history.clear();
 }
 
 /** The relief's height at a terrain-space point: what a new chunk starts from. */
 function reliefAt(): (x: number, z: number) => number {
-  return heightField(gen, genArea, genImage);
+  return TerrainRelief.heightField(gen, genArea, genImage);
 }
 
 async function start(): Promise<void> {
@@ -341,7 +342,7 @@ let stampShape: StampShape = 'hill';
 /** What the cave tool does: a level tunnel into a slope, a pit straight down, or fill the cave tapped. */
 let caveMode: 'create' | 'edit' | 'tunnel' | 'pit' | 'fill' = 'create';
 /** The cave being drawn in the editor (Criar, Editar), dug on Aplicar. */
-let caveDraft: CaveDraft = emptyCaveDraft(0.7);
+let caveDraft: CaveDraft = CaveDrafts.empty(0.7);
 /** The draft node being dragged, if any. */
 let nodeDrag: number | null = null;
 /** How deep a pit goes (m). */
@@ -409,7 +410,7 @@ function buildLayers(): void {
     const b = document.createElement('button');
     b.className = 'layer' + (i === layer ? ' on' : '');
     b.title = l.name;
-    const t = cachedGroundTexture(l.ground, 64);
+    const t = TerrainMaterial.groundTexture(l.ground, 64);
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(t.albedo.map((v, k) => (k % 4 === 3 ? 255 : v))), 64, 64), 0, 0);
@@ -476,22 +477,22 @@ function refreshCavePanel(): void {
   depth.value = String(n.depth);
   depth.disabled = n.kind === 'entrance';
   $('ceDepthOut').textContent = n.kind === 'entrance' ? 'à superfície' : `${n.depth} m`;
-  $('ceDepthOut').title = caveRoofOpens(n) ? 'O teto abre à superfície' : '';
-  ($('ceDepthOut') as HTMLElement).style.color = caveRoofOpens(n) ? '#ffaa3c' : '';
+  $('ceDepthOut').title = CaveDrafts.roofOpens(n) ? 'O teto abre à superfície' : '';
+  ($('ceDepthOut') as HTMLElement).style.color = CaveDrafts.roofOpens(n) ? '#ffaa3c' : '';
   const links = caveDraft.links.filter((l) => l.to === caveDraft.selected).length;
   $('ceLinks').textContent = links ? `ligado a ${links} gruta${links > 1 ? 's' : ''}` : '';
 }
 
 /** A fresh draft (the roughness kept, a new seed). */
 function resetCaveDraft(): void {
-  caveDraft = emptyCaveDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  caveDraft = CaveDrafts.empty(caveDraft.rough, Math.floor(Math.random() * 1e6));
   nodeDrag = null;
   showCaveOptions();
 }
 
 function applyCaveDraft(): void {
   if (!caveDraft.nodes.length) return;
-  const { cave, replaces } = draftToCave(caveDraft, caveSpace);
+  const { cave, replaces } = CaveDrafts.toCave(caveDraft, caveSpace);
   terrain.applyCave(cave, replaces);
   hint(replaces.length > (caveDraft.editing ? 1 : 0) ? 'Grutas ligadas numa só' : caveDraft.editing ? 'Gruta alterada' : 'Gruta escavada');
   resetCaveDraft();
@@ -501,7 +502,7 @@ function applyCaveDraft(): void {
 function draftNodeAt(px: number, py: number): number {
   let best = -1, bestD = 16;
   caveDraft.nodes.forEach((n, i) => {
-    const s = toScreen(caveNodeWorld(n, caveSpace));
+    const s = toScreen(CaveDrafts.nodeWorld(n, caveSpace));
     const d = s ? Math.hypot(s[0] - px, s[1] - py) : Infinity;
     if (d < bestD) { best = i; bestD = d; }
   });
@@ -529,7 +530,7 @@ function caveEditDown(px: number, py: number): void {
   if (caveDraft.nodes.length) {
     const other = otherNodeAt(px, py);
     if (other) {
-      if (linkCaveDraft(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
+      if (CaveDrafts.link(caveDraft, other.cave, other.node)) hint('Ligado a outra gruta: Aplicar junta-as numa só');
       refreshCavePanel();
       return;
     }
@@ -538,10 +539,10 @@ function caveEditDown(px: number, py: number): void {
   if (!p) return;
   if (caveMode === 'edit' && !caveDraft.editing) {
     const cave = terrain.caveAt(p[0], p[2]);
-    if (cave) { caveDraft = caveToDraft(cave, caveSpace); showCaveOptions(); hint('A editar: muda os nós e Aplica'); } else hint('Toca numa gruta para a editar');
+    if (cave) { caveDraft = CaveDrafts.fromCave(cave, caveSpace); showCaveOptions(); hint('A editar: muda os nós e Aplica'); } else hint('Toca numa gruta para a editar');
     return;
   }
-  addCaveNode(caveDraft, p[0], p[2]);
+  CaveDrafts.addNode(caveDraft, p[0], p[2]);
   showCaveOptions();
 }
 
@@ -565,7 +566,7 @@ function drawDraft(): void {
       }
     }
   }
-  const pts = caveDraft.nodes.map((n) => screenOf(caveNodeWorld(n, caveSpace), n.r));
+  const pts = caveDraft.nodes.map((n) => screenOf(CaveDrafts.nodeWorld(n, caveSpace), n.r));
   octx.lineWidth = 2;
   octx.strokeStyle = 'rgba(255, 170, 60, 0.9)';
   for (const [a, b] of caveDraft.edges) {
@@ -597,19 +598,19 @@ function drawDraft(): void {
 }
 
 document.querySelectorAll<HTMLButtonElement>('#ceKinds button').forEach((b) => (b.onclick = () => {
-  setCaveNodeKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
+  CaveDrafts.setNodeKind(caveDraft, caveDraft.selected, b.dataset.kind as CaveDraft['nodes'][number]['kind']);
   refreshCavePanel();
 }));
 $('ceRadius').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.r = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
 $('ceDepth').oninput = (e) => { const n = caveDraft.nodes[caveDraft.selected]; if (n) n.depth = Number((e.target as HTMLInputElement).value); refreshCavePanel(); };
 $('ceRough').oninput = (e) => { caveDraft.rough = Number((e.target as HTMLInputElement).value) / 100; refreshCavePanel(); };
-$('ceDelete').onclick = () => { removeCaveNode(caveDraft, caveDraft.selected); showCaveOptions(); };
+$('ceDelete').onclick = () => { CaveDrafts.removeNode(caveDraft, caveDraft.selected); showCaveOptions(); };
 $('ceApply').onclick = applyCaveDraft;
 $('ceCancel').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
 $('ceClose').onclick = () => { resetCaveDraft(); hint('Rascunho deitado fora'); };
 document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((b) => (b.onclick = () => {
   caveMode = b.dataset.mode as typeof caveMode;
-  caveDraft = emptyCaveDraft(caveDraft.rough, Math.floor(Math.random() * 1e6));
+  caveDraft = CaveDrafts.empty(caveDraft.rough, Math.floor(Math.random() * 1e6));
   document.querySelectorAll<HTMLButtonElement>('#holeModes button').forEach((o) => o.classList.toggle('on', o === b));
   showCaveOptions();
 }));
@@ -672,7 +673,7 @@ window.addEventListener('keydown', (e) => {
   running = e.shiftKey;
   if (MOVE_KEYS.includes(e.code)) { e.preventDefault(); keys.add(e.code); }
   if (e.code === 'Escape') { if (walking) setWalking(false); closeMenu(); closeGen(); closeGrassEd(); if (caveEditing() && caveDraft.nodes.length) resetCaveDraft(); }
-  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { removeCaveNode(caveDraft, caveDraft.selected); showCaveOptions(); }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && caveEditing() && caveDraft.selected >= 0) { CaveDrafts.removeNode(caveDraft, caveDraft.selected); showCaveOptions(); }
   if (e.code === 'KeyR' && !walking) { if (grassEdOpen) closeGrassEd(); else openGrassEd(); }
   if (e.code === 'KeyG' && !walking) { if (genOpen) closeGen(); else openGen(); }
 });
@@ -1148,7 +1149,7 @@ function loadWorld(w: SavedWorld): void {
   if (genOpen) { draft = { ...gen }; draftImage = null; syncGenInputs(); queuePreview(); }
   setTrees(w.trees?.on ?? true, w.trees?.density ?? TREE_DENSITY);
   setGrass(w.grass?.on ?? true, w.grass?.density ?? 0.7);
-  setGrassKinds(w.grass?.kinds?.length ? w.grass.kinds : [structuredClone(GRASS_PRESETS[0])], w.grass?.patches ?? 0.7);
+  setGrassKinds(w.grass?.kinds?.length ? w.grass.kinds : [structuredClone(GRASSES[0])], w.grass?.patches ?? 0.7);
   setWater(w.water.on, w.water.level);
   keepInside();
   saved = signature();
@@ -1171,7 +1172,7 @@ function resetAll(): void {
   setWater(false, 0);
   setTrees(true, TREE_DENSITY);
   setGrass(true, 0.7);
-  setGrassKinds([structuredClone(GRASS_PRESETS[0])], 0.7);
+  setGrassKinds([structuredClone(GRASSES[0])], 0.7);
   while (balls.length) scene.removeEntity(balls.pop()!);
   if (walking) setWalking(false);
   orbit.target[0] = orbit.target[2] = 0;
@@ -1456,8 +1457,8 @@ function applyDraft(): void {
   }
   gen = { ...draft };
   genImage = draftImage;
-  genArea = areaOf(terrain.grid);
-  generateFrom(terrain.grid, reliefAt());
+  genArea = Heightmaps.areaOf(terrain.grid);
+  TerrainRelief.generateFrom(terrain.grid, reliefAt());
   genDirty = false;
 }
 
@@ -1493,9 +1494,9 @@ function queuePreview(): void {
   previewQueued = true;
   requestAnimationFrame(() => {
     previewQueued = false;
-    const area = areaOf(terrain.grid);
+    const area = Heightmaps.areaOf(terrain.grid);
     const t = performance.now();
-    const p = preview(heightField(draft, area, draftImage), area, PREVIEW, genGrey.checked, water.on ? water.level : null);
+    const p = preview(TerrainRelief.heightField(draft, area, draftImage), area, PREVIEW, genGrey.checked, water.on ? water.level : null);
     genPixels = new ImageData(p.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, PREVIEW, PREVIEW);
     $('genInfo').textContent = `${Math.round(p.min)} a ${Math.round(p.max)} m · ${Math.round(area.x1 - area.x0)} × ${Math.round(area.z1 - area.z0)} m${draftImage ? ' · da imagem' : ''} · ${Math.round(performance.now() - t)} ms`;
   });
@@ -1505,7 +1506,7 @@ function queuePreview(): void {
 function drawGenView(): void {
   if (!genPixels) return;
   genCtx.putImageData(genPixels, 0, 0);
-  const a = areaOf(terrain.grid);
+  const a = Heightmaps.areaOf(terrain.grid);
   const k = PREVIEW / (a.x1 - a.x0);
   const x = (orbit.target[0] - TERRAIN_ORIGIN[0] - a.x0) * k, y = (orbit.target[2] - TERRAIN_ORIGIN[1] - a.z0) * ((PREVIEW) / (a.z1 - a.z0));
   genCtx.strokeStyle = 'rgba(255,255,255,.35)';
@@ -1595,7 +1596,7 @@ function buildGenPanel(): void {
   $('genClose').onclick = () => closeGen();
   // A tap on the preview takes the camera there.
   genView.onclick = (e) => {
-    const r = genView.getBoundingClientRect(), a = areaOf(terrain.grid);
+    const r = genView.getBoundingClientRect(), a = Heightmaps.areaOf(terrain.grid);
     glide = {
       x: TERRAIN_ORIGIN[0] + a.x0 + ((e.clientX - r.left) / r.width) * (a.x1 - a.x0),
       z: TERRAIN_ORIGIN[1] + a.z0 + ((e.clientY - r.top) / r.height) * (a.z1 - a.z0),
@@ -1603,8 +1604,8 @@ function buildGenPanel(): void {
   };
   $('genPng').onclick = () => { void exportHeightImage(); };
   $('genRaw').onclick = () => {
-    const map = exportHeightmap(terrain.grid);
-    if (map) download(new Blob([heightmapToRaw(map) as BlobPart]), `relevo-${map.width}x${map.height}.r16`);
+    const map = Heightmaps.fromTerrain(terrain.grid);
+    if (map) download(new Blob([Heightmaps.toRaw(map) as BlobPart]), `relevo-${map.width}x${map.height}.r16`);
   };
   $('genOpenImg').onclick = () => ($('genFile') as HTMLInputElement).click();
   $('genFile').onchange = (e) => {
@@ -1626,11 +1627,11 @@ function download(blob: Blob, name: string): void {
 
 /** The terrain as it is (sculpting included) as a grey PNG: black −64 m, white 192 m, a pixel per vertex. */
 async function exportHeightImage(): Promise<void> {
-  const map = exportHeightmap(terrain.grid);
+  const map = Heightmaps.fromTerrain(terrain.grid);
   if (!map) return;
   const c = document.createElement('canvas');
   c.width = map.width; c.height = map.height;
-  c.getContext('2d')!.putImageData(new ImageData(heightmapToRgba(map) as unknown as Uint8ClampedArray<ArrayBuffer>, map.width, map.height), 0, 0);
+  c.getContext('2d')!.putImageData(new ImageData(Heightmaps.toRgba(map) as unknown as Uint8ClampedArray<ArrayBuffer>, map.width, map.height), 0, 0);
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
   if (blob) download(blob, `relevo-${map.width}x${map.height}.png`);
 }
@@ -1640,14 +1641,14 @@ async function openHeightImage(f: File): Promise<void> {
   try {
     let map: Heightmap;
     if (/\.(r16|raw)$/i.test(f.name)) {
-      map = rawToHeightmap(new Uint8Array(await f.arrayBuffer()));
+      map = Heightmaps.fromRaw(new Uint8Array(await f.arrayBuffer()));
     } else {
       const bitmap = await createImageBitmap(f);
       const c = document.createElement('canvas');
       c.width = bitmap.width; c.height = bitmap.height;
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(bitmap, 0, 0);
-      map = smoothHeightmap(rgbaToHeightmap(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height));
+      map = Heightmaps.smooth(Heightmaps.fromRgba(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height));
     }
     const [lo, hi] = terrain.grid.settings.heightRange;
     draftImage = map;
@@ -1695,7 +1696,7 @@ function syncVegetation(): void {
 
 /** Tufts a square metre at full density (less on slow devices). */
 let GRASS_FULL = 5;
-const grassState: { on: boolean; density: number; kinds: GrassKind[]; patches: number } = { on: true, density: 0.7, kinds: [structuredClone(GRASS_PRESETS[0])], patches: 0.7 };
+const grassState: { on: boolean; density: number; kinds: GrassKind[]; patches: number } = { on: true, density: 0.7, kinds: [structuredClone(GRASSES[0])], patches: 0.7 };
 let grass: TerrainGrassBehaviour | undefined;
 /** What the grass shows: the editor's kinds, copied a moment after a control is let go. */
 let grassApplied = { kinds: structuredClone(grassState.kinds), patches: grassState.patches };
@@ -1791,7 +1792,7 @@ function buildGrassEditor(): void {
   patches.onchange = () => grassKindsChanged(true);
   $('geMix').style.cssText = 'display:grid;gap:3px';
   mix.style.cssText = 'display:grid;grid-template-columns:80px 1fr 50px;align-items:center;gap:6px';
-  for (const p of GRASS_PRESETS) {
+  for (const p of GRASSES) {
     const b = document.createElement('button');
     b.className = 'gbtn';
     b.textContent = p.name;
@@ -1805,9 +1806,9 @@ function buildGrassEditor(): void {
     $('gePresets').appendChild(b);
   }
   const add = $('geAdd') as HTMLSelectElement;
-  add.innerHTML = '<option value="">+ Juntar tipo…</option>' + GRASS_PRESETS.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+  add.innerHTML = '<option value="">+ Juntar tipo…</option>' + GRASSES.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
   add.onchange = () => {
-    const p = GRASS_PRESETS[Number(add.value)];
+    const p = GRASSES[Number(add.value)];
     add.value = '';
     if (!p || grassState.kinds.length >= 6) return;
     const names = new Set(grassState.kinds.map((k) => k.name));
@@ -1869,14 +1870,14 @@ function syncGrassEditor(): void {
   patches.parentElement!.querySelector('output')!.textContent = patches.value;
 }
 
-let geMesh: { key: string; mesh: ReturnType<typeof grassTuft> } | null = null;
+let geMesh: { key: string; mesh: ReturnType<typeof GrassTiles.tuft> } | null = null;
 
 /** The kind from the side: three tufts swaying, coloured as on the terrain. */
 function drawGrassPreview(time: number): void {
   const k = grassState.kinds[geKind];
   if (!k) return;
   const key = JSON.stringify(k.tuft);
-  if (geMesh?.key !== key) geMesh = { key, mesh: grassTuft(k.tuft) };
+  if (geMesh?.key !== key) geMesh = { key, mesh: GrassTiles.tuft(k.tuft) };
   const m = geMesh.mesh, W = geView.width, H = geView.height;
   const sky = geCtx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#9cc4e4'); sky.addColorStop(1, '#d9e8f0');

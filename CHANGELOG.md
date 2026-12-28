@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Omega Terreno: built with omega-game-engine 9.10.1, whose terrain functions are now methods of classes (`TerrainRelief`, `Heightmaps`, `CaveDrafts`, `GrassTiles`). It plays as before.
 - Omega Drift, Run, Golf and Bowling: exported again from the editor's examples (API 1.16.0, editor 0.34.0), whose interface and world are now made in the editor. Bit plays Bowling too, Drift has scenery of its own for each kind of track, and all four have post-processing. They share one player again, `docs/player/` (omega-game-engine 9.10.0).
 - Omega Run: exported again from the editor's example (API 1.15.0, omega-game-engine 9.10.0), with particles, post-processing and an interface made by the engine. The arrow keys and Shift work again, and the camera comes down the flag with Bit. It has its own player, `docs/platformer/player/`.
 - Omega Golf: exported again from the editor's example (API 1.15.0, omega-game-engine 9.10.0). Bit plays it, with a minimap, a power bar in metres, particles, the keyboard or a controller, and turns by who is farthest from the flag. It has its own player too; Drift and Bowling stay on the shared one.
