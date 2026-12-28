@@ -1,10 +1,11 @@
 // The relief generator's panel data: the numbers it shows, the presets, and
 // a coloured preview of a relief from above. The relief itself is the
-// engine's (heightField: the fractal relief or an image, with a twist and an
+// engine's (TerrainRelief.heightField: the fractal relief or an image, with a twist and an
 // island).
-import { DEFAULT_RELIEF_FIELD, ReliefFieldOptions, ReliefArea, sampleField } from 'omega-game-engine';
+import { DEFAULT_RELIEF_FIELD, ReliefFieldOptions, ReliefArea, Heightmaps } from 'omega-game-engine';
 
-export type GenSettings = Required<ReliefFieldOptions>;
+/** The generator's numbers; the engine's biomes are not in its panel. */
+export type GenSettings = Required<Omit<ReliefFieldOptions, 'biomes'>>;
 export type Area = ReliefArea;
 
 export const GEN_DEFAULT: GenSettings = {
@@ -61,7 +62,7 @@ export interface Preview { rgba: Uint8ClampedArray; min: number; max: number }
  * with light from the north-west, or grey from the lowest to the highest.
  */
 export function preview(height: (x: number, z: number) => number, area: Area, size: number, grey: boolean, water: number | null): Preview {
-  const { heights: hs, min, max } = sampleField(height, area, size);
+  const { heights: hs, min, max } = Heightmaps.sample(height, area, size);
   const sx = (area.x1 - area.x0) / (size - 1), sz = (area.z1 - area.z0) / (size - 1);
   const rgba = new Uint8ClampedArray(size * size * 4);
   const span = max - min || 1;
