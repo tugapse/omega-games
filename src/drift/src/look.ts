@@ -48,7 +48,7 @@ export function render(gl: Gl, entity: SceneEntity, meshData: MeshData, m: LitMa
   if (m.color.a < 1) {
     renderer.renderLayer = RenderLayer.TRANSPARENT;
     renderer.castShadows = false;
-    renderer.writeToDephBuffer = false;
+    renderer.writeToDepthBuffer = false;
   }
   entity.addBehaviour(renderer);
   return renderer;

@@ -1072,7 +1072,7 @@ function makeWater(): void {
   r.shader = new LitShader(gl, m);
   if (WATER_ALPHA < 1) {
     r.renderLayer = RenderLayer.TRANSPARENT;
-    r.writeToDephBuffer = false;
+    r.writeToDepthBuffer = false;
   }
   r.castShadows = false;
   waterEntity.addBehaviour(r);
