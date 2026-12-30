@@ -361,7 +361,6 @@ export async function dressWorld(gl: Gl, scene: Scene, track: Track): Promise<vo
   scene.sceneFog.fogType = 1;
   scene.sceneFog.density = theme.fogDensity;
   scene.sceneFog.color = new Color(theme.fog[0], theme.fog[1], theme.fog[2], 1);
-  gl.clearColor(theme.sky[0], theme.sky[1], theme.sky[2], 1);
 }
 
 export interface CarLook {

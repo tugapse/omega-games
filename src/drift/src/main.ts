@@ -6,6 +6,7 @@ import {
   Camera, CanvasViewport, DefaultResourceLoader, DependencyManager, Engine, RenderPipelineSettings, Resources, Scene,
   ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { vec3 } from 'gl-matrix';
 import { Car, CarInput, driftAngle, forwardSpeed, makeCar, NO_INPUT, speedOf, STEP, stepCar } from './car';
 import { CHASE, ChaseState, followCar, makeChase } from './camera';
@@ -194,6 +195,7 @@ async function loadTrack(spec: TrackSpec): Promise<void> {
   trackLook = await dressTrack(gl, scene, track);
   await loaded(0.45, 'A montar o cenário…');
   await dressWorld(gl, scene, track);
+  background = [...THEMES[track.theme].sky, 1];
   await loaded(0.7, 'A trazer os carros…');
   effects = await dressEffects(gl, scene, track, THEMES[track.theme].smoke);
   const lineup = session.attract
@@ -467,6 +469,8 @@ function draw(dt: number): void {
   if (state === 'play' || state === 'pause' || state === 'results') hud();
 }
 
+/** What shows where nothing is drawn: the colour of the track's sky. */
+let background: Background = [0, 0, 0, 1];
 let last = 0, fpsTime = 0, fpsFrames = 0, slow = 0;
 function frame(now: number): void {
   const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
@@ -479,7 +483,7 @@ function frame(now: number): void {
     draw(dt);
   }
   engine.update(state === 'pause' ? 0 : dt);
-  engine.render();
+  engine.render(background);
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 0.5) {
     const fps = fpsFrames / fpsTime;

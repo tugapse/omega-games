@@ -11,6 +11,7 @@ import {
   SceneEntity, SculptTool, SpherePrimitive, StampShape, TerrainBehaviour, TerrainCave, TerrainGrassBehaviour,
   TerrainMaterial, TerrainRelief, TerrainVegetationBehaviour, ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
 import { GRASSES } from './grass-presets';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
@@ -44,7 +45,8 @@ new DependencyManager().registerDependencies();
 Resources.setLoader(new DefaultResourceLoader(async (uri) => uri));
 Resources.for(gl);
 const SKY = [0.6, 0.75, 0.9];
-gl.clearColor(SKY[0], SKY[1], SKY[2], 1);
+/** What shows where nothing is drawn. */
+const BACKGROUND: Background = [SKY[0], SKY[1], SKY[2], 1];
 
 const camera = new Camera();
 camera.fieldOfView = 55;
@@ -1391,7 +1393,7 @@ function frame(now: number): void {
   ($('undo') as HTMLButtonElement).disabled = !terrain.history.canUndo;
   ($('redo') as HTMLButtonElement).disabled = !terrain.history.canRedo;
   engine.update(dt);
-  engine.render();
+  engine.render(BACKGROUND);
   autosave(now);
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 0.5) { $('stats').innerHTML = `${Math.round(fpsFrames / fpsTime)} fps<span class="cnt">${trees.on ? ` · ${vegetation?.count ?? 0} 🌲` : ''}${grassState.on ? ` · ${Math.round((grass?.drawn ?? 0) / 1000)}k 🌱` : ''}</span>`; fpsFrames = 0; fpsTime = 0; }

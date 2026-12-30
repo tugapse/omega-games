@@ -5,6 +5,7 @@ import {
   Camera, CanvasViewport, Color, DefaultResourceLoader, DependencyManager, Engine, Pointer, RenderPipelineSettings,
   Resources, Scene, ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { BALL, BallState, Course, hit, restingBall, Shot, simulate, stepBall } from './ball';
 import { club, ClubId, CLUBS, lieFactor, MAX_PUTT, shotFor, suggestClub } from './clubs';
 import { buildHole, dropPoint, Hole } from './course';
@@ -134,7 +135,8 @@ if (!gl) { $('load-text').textContent = 'Este browser não tem WebGL 2.'; throw 
 new DependencyManager().registerDependencies();
 Resources.setLoader(new DefaultResourceLoader(async (uri) => uri));
 Resources.for(gl);
-gl.clearColor(0.3, 0.58, 0.95, 1);
+/** What shows where nothing is drawn. */
+const BACKGROUND: Background = [0.3, 0.58, 0.95, 1];
 
 const camera = new Camera();
 camera.name = 'Golf camera';
@@ -819,7 +821,7 @@ function frame(now: number): void {
     update(dt);
     engine.update(dt);
   }
-  engine.render();
+  engine.render(BACKGROUND);
   drawTrail(now);
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 0.5) {

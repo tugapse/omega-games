@@ -5,6 +5,7 @@ import {
   Camera, CanvasViewport, Color, Pointer, DefaultResourceLoader, DependencyManager, Engine, PhysicsWorld, RapierBackend,
   RenderPipelineSettings, Resources, Scene, ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { bindSwipe, swipeTurn, THROW } from './controls';
 import { GyroThrow } from './gyro';
 import { Match, MAX_PLAYERS } from './match';
@@ -147,7 +148,8 @@ if (!gl) {
 new DependencyManager().registerDependencies();
 Resources.setLoader(new DefaultResourceLoader(async (uri) => uri));
 Resources.for(gl);
-gl.clearColor(0.02, 0.02, 0.03, 1);
+/** What shows where nothing is drawn. */
+const BACKGROUND: Background = [0.02, 0.02, 0.03, 1];
 
 const camera = new Camera();
 camera.name = 'Bowling camera';
@@ -858,7 +860,7 @@ function frame(now: number): void {
     update(dt);
     engine.update(dt);
   }
-  engine.render();
+  engine.render(BACKGROUND);
   drawTrail(now);
   fpsFrames++;
   fpsTime += dt;
