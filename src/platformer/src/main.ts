@@ -4,6 +4,7 @@ import {
   Camera, CanvasViewport, DefaultResourceLoader, DependencyManager, Engine, RenderPipelineSettings, Resources, Scene,
   ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { vec3 } from 'gl-matrix';
 import { Bot, botInput, makeBot } from './bot';
 import { CameraState, followHero, makeCamera, VIEW } from './camera';
@@ -38,7 +39,8 @@ if (!gl) { $('load-text').textContent = 'Este browser não tem WebGL 2.'; throw 
 new DependencyManager().registerDependencies();
 Resources.setLoader(new DefaultResourceLoader(async (uri) => uri));
 Resources.for(gl);
-gl.clearColor(0.6, 0.82, 1, 1);
+/** What shows where nothing is drawn: the level's colour. */
+let background: Background = [0.6, 0.82, 1, 1];
 
 /** The camera: this far in front of the play plane, looking slightly down. */
 const VIEW_DISTANCE = 15;
@@ -263,7 +265,7 @@ async function loadLevel(index: number): Promise<void> {
   pipeline.toneMapping = ToneMapping.ACES;
   pipeline.applyQuality(quality);
   next.isRunning = true;
-  gl.clearColor(theme.clear[0], theme.clear[1], theme.clear[2], 1);
+  background = [...theme.clear, 1];
   document.body.style.background = theme.page;
   current = index;
   ui.resize(canvas.clientWidth, canvas.clientHeight);
@@ -449,7 +451,7 @@ function frame(now: number): void {
   pollPad();
   ui?.update(dt, world);
   engine.update(state === 'pause' ? 0 : dt);
-  engine.render();
+  engine.render(background);
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 0.5) {
     const fps = fpsFrames / fpsTime;

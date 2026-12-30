@@ -6,7 +6,7 @@
 // overwrites the oldest straight in the vertex buffer on the GPU (the engine
 // has no dynamic meshes), so they cost one draw however many there are.
 import { vec2, vec3 } from 'gl-matrix';
-import { LitMaterial, MeshData, MeshRendererBehaviour, Scene, SceneEntity, SpherePrimitive } from 'omega-game-engine';
+import { LitMaterial, MeshData, Scene, SceneEntity, SpherePrimitive } from 'omega-game-engine';
 import { Car } from './car';
 import { canvasTexture, makeEntity, material, render } from './look';
 import { Track } from './track';
@@ -61,7 +61,7 @@ export async function dressEffects(gl: Gl, scene: Scene, track: Track, smokeColo
 
   /** One quad from a to b (on the plane), written over the oldest. */
   const lay = (ax: number, ay: number, bx: number, by: number, w: number) => {
-    const buf = (marks as MeshRendererBehaviour).shader?.buffers.position;
+    const buf = marks.gpuMesh.buffers.position;
     if (!buf) return;
     const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
     const nx = (-dy / l) * w / 2, ny = (dx / l) * w / 2;
@@ -132,7 +132,7 @@ export async function dressEffects(gl: Gl, scene: Scene, track: Track, smokeColo
       }
     },
     clear() {
-      const buf = (marks as MeshRendererBehaviour).shader?.buffers.position;
+      const buf = marks.gpuMesh.buffers.position;
       if (buf) {
         // Fold every piece back under the road (keeping the bounds' corners).
         const flat = new Float32Array((MARKS.pieces - 1) * 12).fill(-1);

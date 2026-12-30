@@ -48,7 +48,7 @@ export function render(gl: Gl, entity: SceneEntity, meshData: MeshData, m: LitMa
   if (m.color.a < 1) {
     renderer.renderLayer = RenderLayer.TRANSPARENT;
     renderer.castShadows = false;
-    renderer.writeToDephBuffer = false;
+    renderer.writeToDepthBuffer = false;
   }
   entity.addBehaviour(renderer);
   return renderer;
@@ -361,7 +361,6 @@ export async function dressWorld(gl: Gl, scene: Scene, track: Track): Promise<vo
   scene.sceneFog.fogType = 1;
   scene.sceneFog.density = theme.fogDensity;
   scene.sceneFog.color = new Color(theme.fog[0], theme.fog[1], theme.fog[2], 1);
-  gl.clearColor(theme.sky[0], theme.sky[1], theme.sky[2], 1);
 }
 
 export interface CarLook {

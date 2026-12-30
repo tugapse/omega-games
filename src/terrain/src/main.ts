@@ -11,6 +11,7 @@ import {
   SceneEntity, SculptTool, SpherePrimitive, StampShape, TerrainBehaviour, TerrainCave, TerrainGrassBehaviour,
   TerrainMaterial, TerrainRelief, TerrainVegetationBehaviour, ToneMapping,
 } from 'omega-game-engine';
+import type { Background } from 'omega-game-engine';
 import { Area, GenSettings, GEN_DEFAULT, preview, PRESETS, SLIDERS } from './generator';
 import { GRASSES } from './grass-presets';
 import { fromBase64, packWorld, SavedWorld, toBase64, unpackWorld } from './save';
@@ -44,7 +45,8 @@ new DependencyManager().registerDependencies();
 Resources.setLoader(new DefaultResourceLoader(async (uri) => uri));
 Resources.for(gl);
 const SKY = [0.6, 0.75, 0.9];
-gl.clearColor(SKY[0], SKY[1], SKY[2], 1);
+/** What shows where nothing is drawn. */
+const BACKGROUND: Background = [SKY[0], SKY[1], SKY[2], 1];
 
 const camera = new Camera();
 camera.fieldOfView = 55;
@@ -258,7 +260,7 @@ async function start(): Promise<void> {
   entity.addBehaviour(vegetation);
   grass = new TerrainGrassBehaviour(gl);
   // Phones and slow GPUs: less grass, nearer.
-  if (quality === RenderQuality.Low) { grass.radius = 40; GRASS_FULL = 1.5; }
+  if (quality === RenderQuality.Low) { grass.radius = 40; GRASS_FULL = 3; }
   entity.addBehaviour(grass);
   scene.addEntity(entity);
 
@@ -1072,7 +1074,7 @@ function makeWater(): void {
   r.shader = new LitShader(gl, m);
   if (WATER_ALPHA < 1) {
     r.renderLayer = RenderLayer.TRANSPARENT;
-    r.writeToDephBuffer = false;
+    r.writeToDepthBuffer = false;
   }
   r.castShadows = false;
   waterEntity.addBehaviour(r);
@@ -1391,7 +1393,7 @@ function frame(now: number): void {
   ($('undo') as HTMLButtonElement).disabled = !terrain.history.canUndo;
   ($('redo') as HTMLButtonElement).disabled = !terrain.history.canRedo;
   engine.update(dt);
-  engine.render();
+  engine.render(BACKGROUND);
   autosave(now);
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 0.5) { $('stats').innerHTML = `${Math.round(fpsFrames / fpsTime)} fps<span class="cnt">${trees.on ? ` · ${vegetation?.count ?? 0} 🌲` : ''}${grassState.on ? ` · ${Math.round((grass?.drawn ?? 0) / 1000)}k 🌱` : ''}</span>`; fpsFrames = 0; fpsTime = 0; }
@@ -1695,7 +1697,7 @@ function syncVegetation(): void {
 // ---- Grass: the engine's, near the camera ----
 
 /** Tufts a square metre at full density (less on slow devices). */
-let GRASS_FULL = 5;
+let GRASS_FULL = 8;
 const grassState: { on: boolean; density: number; kinds: GrassKind[]; patches: number } = { on: true, density: 0.7, kinds: [structuredClone(GRASSES[0])], patches: 0.7 };
 let grass: TerrainGrassBehaviour | undefined;
 /** What the grass shows: the editor's kinds, copied a moment after a control is let go. */
@@ -1719,14 +1721,14 @@ let geApplyTimer = 0;
 const geView = $('geView') as HTMLCanvasElement;
 const geCtx = geView.getContext('2d')!;
 const GE_SLIDERS: [string, string, number, number, number, string][] = [
-  ['tuft.blades', 'Folhas', 1, 12, 1, ''],
+  ['tuft.blades', 'Folhas', 1, 20, 1, ''],
   ['tuft.segments', 'Segmentos', 2, 6, 1, ''],
   ['height', 'Altura', 0.05, 1.5, 0.01, ' m'],
   ['width', 'Largura', 0.1, 0.9, 0.01, ' m'],
   ['tuft.spread', 'Espalhar', 0, 1, 0.01, ''],
   ['tuft.lean', 'Curvar', 0, 1.5, 0.01, ''],
   ['tuft.droop', 'Cair', 0, 1, 0.01, ''],
-  ['tuft.bladeWidth', 'Espessura', 0.03, 0.3, 0.005, ''],
+  ['blade', 'Espessura', 0.005, 0.08, 0.001, ' m'],
   ['tuft.heightVariation', 'Variação', 0, 0.8, 0.01, ''],
   ['tipShade', 'Base escura', 0, 0.9, 0.01, ''],
   ['tipAmount', 'Tom pontas', 0, 1, 0.01, ''],
@@ -1876,8 +1878,8 @@ let geMesh: { key: string; mesh: ReturnType<typeof GrassTiles.tuft> } | null = n
 function drawGrassPreview(time: number): void {
   const k = grassState.kinds[geKind];
   if (!k) return;
-  const key = JSON.stringify(k.tuft);
-  if (geMesh?.key !== key) geMesh = { key, mesh: GrassTiles.tuft(k.tuft) };
+  const tuft = k.blade ? { ...k.tuft, bladeWidth: k.blade / 2 / k.width } : k.tuft, key = JSON.stringify(tuft);
+  if (geMesh?.key !== key) geMesh = { key, mesh: GrassTiles.tuft(tuft) };
   const m = geMesh.mesh, W = geView.width, H = geView.height;
   const sky = geCtx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#9cc4e4'); sky.addColorStop(1, '#d9e8f0');
