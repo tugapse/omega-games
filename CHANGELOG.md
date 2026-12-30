@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- All games are on engine 10.0.0: Omega Drift, Run, Golf and Bowling exported again from editor 0.39.0, and Omega Terreno built with it. Frames no longer wait for the GPU: up to twice as many a second on a fast one.
 - The games' source gives the engine its background (`engine.render`), so no frame waits for the GPU to tell it.
 - The games' source is for omega-game-engine 10: tyre marks are written to the mesh of their renderer (`gpuMesh`), and `writeToDepthBuffer` is spelt right. They play as before.
 - Omega Drift, Run, Golf and Bowling: exported again from editor 0.35.0, with a loading screen, so no scene appears in pieces. All games are on engine 9.12.0, which draws shadows faster in Firefox.
